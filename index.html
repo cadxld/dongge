@@ -1,0 +1,1112 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light" />
+<meta name="description" content="长安大学五校区 320 台共享充电桩空位查询：逐桩逐插口显示空闲状态，支持搜索、分区筛选、地图与收藏，打开即可查看，不用登录、不用扫码。" />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="长安大学充电桩空位" />
+<meta property="og:description" content="五校区 320 台充电桩，逐口空闲状态一页看清。数据来自开源项目 longsong-chd-charger 公开快照，非秒级实时。" />
+<meta name="theme-color" content="#1673cf" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='4' y='3' width='13' height='18' rx='2' fill='%231673cf'/%3E%3Cpath d='M12.6 6 9.4 11h2.3l-1.1 4.4L14.2 10h-2.3z' fill='%23fff'/%3E%3C/svg%3E" />
+<title>长安大学充电桩空位｜320 台桩逐口空闲查询</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  :root{
+    --bg:#edf2f7; --surface:#fff; --text:#16283a; --dim:#5d7285; --faint:#8496a8;
+    --border:#d9e4ee; --accent:#1673cf; --accent-dark:#0f5da8; --accent-soft:#e8f2fc;
+    --banner-from:#d7e9f8; --banner-to:#eef6fd;
+    --free:#16a34a; --free-bg:#e7f6ec; --full:#dc2626; --full-bg:#fdecec;
+    --unknown:#64748b; --unknown-bg:#eef2f6; --amber:#b45309; --amber-bg:#fdf3e3;
+    --gold:#d97706; --radius:14px;
+    --shadow:0 1px 2px rgba(22,40,58,.05),0 4px 14px rgba(22,40,58,.05);
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",sans-serif;
+    -webkit-font-smoothing:antialiased;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  button,input,select{font:inherit;color:inherit}
+  button{cursor:pointer}
+  button,select,input{min-height:2.25rem}
+  a{color:var(--accent)}
+  .wrap{max-width:1440px;margin:0 auto;padding:0 20px}
+  @media(max-width:640px){.wrap{padding:0 12px}}
+
+  /* ---------- top bar ---------- */
+  .topbar{position:sticky;top:0;z-index:60;background:rgba(255,255,255,.96);backdrop-filter:blur(8px);border-bottom:1px solid var(--border)}
+  .topbar-in{display:flex;align-items:center;gap:18px;min-height:60px;flex-wrap:wrap;padding-top:6px;padding-bottom:6px}
+  .brand{display:flex;align-items:center;gap:10px;min-width:0}
+  .brand-mark{flex:none;width:38px;height:38px;border-radius:10px;background:linear-gradient(150deg,#1d84dd,#0f5da8);display:grid;place-items:center;color:#fff}
+  .brand-name{font-size:17px;font-weight:700;letter-spacing:.02em;white-space:nowrap}
+  .brand-sub{font-size:11px;color:var(--dim);white-space:nowrap}
+  .tabs{display:flex;gap:2px;margin-left:6px}
+  .tab{border:0;background:none;padding:8px 14px;font-size:15px;color:var(--text);border-bottom:2px solid transparent;border-radius:6px 6px 0 0}
+  .tab:hover{color:var(--accent)}
+  .tab[aria-selected="true"]{color:var(--accent);font-weight:700;border-bottom-color:var(--accent)}
+  .top-actions{margin-left:auto;display:flex;align-items:center;gap:10px}
+  .nav-search{display:none;position:relative}
+  @media(min-width:1120px){.nav-search{display:block}}
+  .search-input{width:100%;border:1px solid var(--border);border-radius:999px;background:#fff;padding:8px 36px 8px 36px;font-size:14px;outline:none}
+  .search-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(22,115,207,.15)}
+  .nav-search .search-input{width:230px;background:#f4f8fc}
+  .search-ico{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--faint);pointer-events:none;display:grid;place-items:center}
+  .btn{border:1px solid var(--border);background:#fff;border-radius:999px;padding:8px 16px;font-size:14px;display:inline-flex;align-items:center;gap:7px;min-height:38px}
+  .btn:hover{border-color:var(--accent);color:var(--accent)}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+  .btn.primary:hover{background:var(--accent-dark);color:#fff}
+  .btn[disabled]{opacity:.55;cursor:default}
+  .btn .spin{animation:rot 1s linear infinite}
+  @keyframes rot{to{transform:rotate(360deg)}}
+  @media(max-width:760px){
+    .brand-sub{display:none}
+    .tabs{order:3;width:100%;margin-left:0;justify-content:space-between}
+    .tab{flex:1;padding:8px 4px;font-size:14.5px}
+    .brand-name{font-size:16px}
+  }
+
+  /* ---------- banner ---------- */
+  .banner{background:linear-gradient(120deg,var(--banner-from),var(--banner-to) 70%);border-bottom:1px solid var(--border)}
+  .banner-in{padding:26px 20px 22px}
+  @media(max-width:640px){.banner-in{padding:18px 12px 16px}}
+  .banner-top{display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap}
+  .banner h1{margin:0;font-size:clamp(22px,3.4vw,32px);line-height:1.25;letter-spacing:.01em}
+  .banner .lede{margin:8px 0 0;color:#3d5a73;font-size:14.5px;line-height:1.6;max-width:640px}
+  .banner-search{position:relative;flex:1 1 300px;max-width:460px;margin-left:auto;margin-top:4px}
+  .banner-search .search-input{padding:11px 18px 11px 40px;font-size:15px;box-shadow:var(--shadow);border-color:#c8dcee}
+  .banner-search .search-ico{left:14px}
+  @media(max-width:900px){.banner-search{max-width:none;margin-left:0;flex-basis:100%}}
+  .stats{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px}
+  .stat{background:rgba(255,255,255,.72);border:1px solid #cfe2f2;border-radius:12px;padding:10px 16px;min-width:128px}
+  .stat .num{font-size:22px;font-weight:750;font-variant-numeric:tabular-nums;line-height:1.15}
+  .stat .num .unit{font-size:13px;font-weight:600;color:var(--dim)}
+  .stat .lbl{font-size:12px;color:var(--dim);margin-top:2px}
+  .stat.free .num{color:var(--free)}
+  .stat.stale .num{color:var(--unknown)}
+  @media(max-width:640px){.stat{flex:1 1 42%;min-width:0;padding:9px 12px}.stat .num{font-size:19px}}
+  .status-line{margin-top:14px;font-size:13px;color:#3d5a73;display:flex;gap:8px;align-items:flex-start;line-height:1.6}
+  .status-line>span:last-child{flex:1}
+  .dot-live{width:8px;height:8px;border-radius:50%;background:var(--free);flex:none;margin-top:6px}
+  .dot-live.old{background:var(--amber)}
+  .dot-live.err{background:var(--full)}
+  .alert{display:none;margin-top:12px;background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;border-radius:10px;padding:10px 14px;font-size:13.5px;line-height:1.6}
+  .alert.show{display:block}
+  .alert button{margin-left:10px}
+
+  /* ---------- filters ---------- */
+  main{padding:18px 0 8px}
+  .filters{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+  .chips{display:flex;gap:8px;flex-wrap:wrap}
+  .chip{border:1px solid var(--border);background:#fff;border-radius:999px;padding:7px 15px;font-size:14px;min-height:38px}
+  .chip:hover{border-color:var(--accent);color:var(--accent)}
+  .chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+  .filters select{border:1px solid var(--border);background:#fff;border-radius:999px;padding:7px 32px 7px 14px;font-size:14px;min-height:38px;max-width:100%}
+  .toggle{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--border);background:#fff;border-radius:999px;padding:6px 14px 6px 8px;font-size:14px;min-height:38px}
+  .toggle .track{width:36px;height:20px;border-radius:999px;background:#cbd5e1;position:relative;transition:background .15s;flex:none}
+  .toggle .track::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+  .toggle[aria-pressed="true"]{border-color:var(--free);color:var(--free);font-weight:600}
+  .toggle[aria-pressed="true"] .track{background:var(--free)}
+  .toggle[aria-pressed="true"] .track::after{left:18px}
+  .result-count{margin-left:auto;font-size:13.5px;color:var(--dim);font-variant-numeric:tabular-nums}
+  @media(max-width:640px){.result-count{margin-left:0;width:100%}}
+
+  /* ---------- card grid ---------- */
+  .grid{display:grid;gap:14px;grid-template-columns:repeat(2,1fr)}
+  @media(min-width:640px){.grid{grid-template-columns:repeat(3,1fr)}}
+  @media(min-width:960px){.grid{grid-template-columns:repeat(4,1fr)}}
+  @media(min-width:1280px){.grid{grid-template-columns:repeat(6,1fr)}}
+  .card{
+    position:relative;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+    padding:14px 14px 12px;box-shadow:var(--shadow);cursor:pointer;text-align:left;width:100%;
+    display:flex;flex-direction:column;gap:5px;transition:border-color .15s,transform .15s;
+  }
+  .card:hover{border-color:#a9c8e4;transform:translateY(-1px)}
+  .card:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .card.fav{border-color:#f0c98a;box-shadow:0 0 0 1px #f0c98a inset,var(--shadow)}
+  .card.stale{filter:saturate(.45)}
+  .card-head{display:flex;justify-content:space-between;align-items:flex-start}
+  .pile-ico{width:42px;height:42px;border-radius:11px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent)}
+  .card.kind-free .pile-ico{background:var(--free-bg);color:var(--free)}
+  .card.kind-full .pile-ico{background:var(--full-bg);color:var(--full)}
+  .card.kind-unknown .pile-ico{background:var(--unknown-bg);color:var(--unknown)}
+  .seq{font-size:13px;font-weight:700;color:#9db4c8;font-variant-numeric:tabular-nums;padding-top:2px}
+  .card .code{font-size:17px;font-weight:750;letter-spacing:.01em;margin-top:3px}
+  .card .dev-id{font-size:12px;color:var(--faint);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.03em}
+  .card .loc{font-size:13px;color:var(--dim);line-height:1.45}
+  .card-foot{margin-top:auto;padding-top:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .pill{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:700;border-radius:999px;padding:3px 10px;font-variant-numeric:tabular-nums}
+  .pill.free{background:var(--free-bg);color:var(--free)}
+  .pill.full{background:var(--full-bg);color:var(--full)}
+  .pill.unknown{background:var(--unknown-bg);color:var(--unknown)}
+  .old-tag{font-size:11px;color:var(--amber);background:var(--amber-bg);border-radius:999px;padding:2px 8px;font-weight:600}
+  .ports{display:flex;gap:4px;flex-wrap:wrap;margin-top:2px}
+  .port{width:16px;height:16px;border-radius:4.5px;display:grid;place-items:center;font-size:10px;font-weight:700;color:#fff}
+  .port.free{background:var(--free)} .port.used{background:#e8a3a3;color:#7f1d1d} .port.unknown{background:#c3cedb;color:#475569}
+  .ports.many .port{width:13px;height:13px;border-radius:3.5px;font-size:0}
+  .star-btn{position:absolute;top:34px;right:6px;width:36px;height:36px;border:0;background:none;display:grid;place-items:center;color:#c3cedb;border-radius:50%}
+  .star-btn:hover{color:var(--gold);background:#fdf6e9}
+  .star-btn.on{color:var(--gold)}
+  .empty{background:#fff;border:1px dashed var(--border);border-radius:var(--radius);padding:44px 20px;text-align:center;color:var(--dim);line-height:1.8}
+  .empty .big{font-size:16px;color:var(--text);font-weight:650}
+  .section-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:4px 0 14px}
+  .section-head h2{margin:0;font-size:20px}
+  .section-head p{margin:0;color:var(--dim);font-size:13.5px}
+
+  /* ---------- map ---------- */
+  .map-controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+  #map{height:min(68vh,640px);min-height:380px;border-radius:var(--radius);border:1px solid var(--border);box-shadow:var(--shadow);z-index:1;background:#e8eef4}
+  .map-note{font-size:12.5px;color:var(--dim);line-height:1.7;margin-top:10px}
+  .area-bubble{
+    transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:0;
+    background:rgba(255,255,255,.96);border:2px solid var(--free);border-radius:999px;padding:5px 12px 6px;
+    box-shadow:0 2px 8px rgba(22,40,58,.22);white-space:nowrap;cursor:pointer;line-height:1.15;
+  }
+  .area-bubble b{font-size:16px;color:var(--free);font-variant-numeric:tabular-nums}
+  .area-bubble span{font-size:11px;color:var(--text);font-weight:600}
+  .area-bubble.full{border-color:var(--full)} .area-bubble.full b{color:var(--full)}
+  .area-bubble.unknown{border-color:var(--unknown)} .area-bubble.unknown b{color:var(--unknown)}
+  .area-bubble.expanded{background:var(--accent);border-color:var(--accent)}
+  .area-bubble.expanded b,.area-bubble.expanded span{color:#fff}
+  .dev-dot{
+    transform:translate(-50%,-50%);width:26px;height:26px;border-radius:50%;display:grid;place-items:center;
+    font-size:12px;font-weight:750;color:#fff;border:2px solid #fff;box-shadow:0 1px 5px rgba(22,40,58,.35);cursor:pointer;
+    font-variant-numeric:tabular-nums;
+  }
+  .dev-dot.free{background:var(--free)} .dev-dot.full{background:var(--full)} .dev-dot.unknown{background:var(--unknown)}
+  .dev-dot.fav{box-shadow:0 0 0 3px var(--gold),0 1px 5px rgba(22,40,58,.35)}
+  .dev-dot.stale{opacity:.55}
+  .leaflet-popup-content{font-family:inherit;margin:14px 16px;line-height:1.55}
+  .pop-code{font-size:16px;font-weight:750}
+  .pop-meta{font-size:13px;color:var(--dim)}
+  .pop-ports{display:flex;gap:4px;margin:8px 0}
+  .pop-actions{display:flex;gap:8px;margin-top:10px}
+  .pop-actions .btn{padding:6px 14px;font-size:13px;min-height:36px}
+  .area-list{display:grid;gap:10px;grid-template-columns:repeat(2,1fr);margin-top:16px}
+  @media(min-width:760px){.area-list{grid-template-columns:repeat(3,1fr)}}
+  @media(min-width:1100px){.area-list{grid-template-columns:repeat(5,1fr)}}
+  .area-item{background:#fff;border:1px solid var(--border);border-radius:12px;padding:12px 14px;text-align:left;box-shadow:var(--shadow)}
+  .area-item:hover{border-color:#a9c8e4}
+  .area-item .a-name{font-weight:700;font-size:14.5px}
+  .area-item .a-meta{font-size:12.5px;color:var(--dim);margin-top:3px;line-height:1.55}
+  .area-item .a-free{color:var(--free);font-weight:750}
+  .map-fallback{display:none;background:#fff;border:1px dashed var(--border);border-radius:var(--radius);padding:28px 20px;text-align:center;color:var(--dim);line-height:1.8;margin-bottom:4px}
+  .map-fallback.show{display:block}
+
+  /* ---------- about / footer ---------- */
+  .about-grid{display:grid;gap:14px;grid-template-columns:1fr}
+  @media(min-width:900px){.about-grid{grid-template-columns:1fr 1fr}}
+  .about-card{background:#fff;border:1px solid var(--border);border-radius:var(--radius);padding:20px 22px;box-shadow:var(--shadow);line-height:1.85;font-size:14.5px}
+  .about-card h3{margin:0 0 10px;font-size:16.5px}
+  .about-card p{margin:0 0 10px}
+  .about-card ul{margin:0;padding-left:20px}
+  .about-card li{margin-bottom:6px}
+  .legend{display:flex;gap:16px;flex-wrap:wrap}
+  .legend span{display:inline-flex;align-items:center;gap:7px}
+  footer{margin-top:34px;border-top:1px solid var(--border);background:#f7fafc}
+  .footer-in{padding:22px 20px 30px;font-size:13px;color:var(--dim);line-height:1.9}
+  @media(max-width:640px){.footer-in{padding:18px 12px 26px}}
+
+  /* ---------- modal / toast ---------- */
+  .overlay{position:fixed;inset:0;background:rgba(15,32,48,.48);z-index:100;display:none;align-items:flex-end;justify-content:center}
+  .overlay.show{display:flex}
+  @media(min-width:640px){.overlay{align-items:center;padding:20px}}
+  .modal{background:#fff;width:100%;max-width:520px;border-radius:20px 20px 0 0;padding:22px 22px calc(20px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));max-height:88vh;overflow:auto}
+  @media(min-width:640px){.modal{border-radius:20px}}
+  .modal-head{display:flex;gap:14px;align-items:flex-start}
+  .modal .pile-ico{width:52px;height:52px;border-radius:14px}
+  .modal h2{margin:0;font-size:24px}
+  .modal .sub{color:var(--dim);font-size:13.5px;margin-top:3px;line-height:1.6}
+  .modal-close{margin-left:auto;width:38px;height:38px;border-radius:50%;border:1px solid var(--border);background:#fff;font-size:17px;line-height:1;flex:none}
+  .detail-ports{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:18px 0 6px}
+  .detail-ports.many{grid-template-columns:repeat(5,1fr)}
+  .dport{border-radius:12px;padding:12px 6px;text-align:center;font-size:13px;font-weight:650;line-height:1.5}
+  .dport .n{display:block;font-size:11px;font-weight:600;opacity:.75}
+  .dport.free{background:var(--free-bg);color:var(--free)}
+  .dport.used{background:var(--full-bg);color:var(--full)}
+  .dport.unknown{background:var(--unknown-bg);color:var(--unknown)}
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:7px 18px;font-size:14px;margin:16px 0;line-height:1.6}
+  .kv dt{color:var(--dim)} .kv dd{margin:0;font-variant-numeric:tabular-nums}
+  .modal-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+  .modal-actions .btn{flex:1;justify-content:center;padding:11px 14px}
+  .modal .fine{font-size:12.5px;color:var(--faint);line-height:1.7;margin-top:14px}
+  .toast{
+    position:fixed;left:50%;bottom:calc(22px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    transform:translate(-50%,16px);background:#16283a;color:#fff;border-radius:999px;padding:10px 20px;
+    font-size:14px;z-index:120;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:92vw;text-align:center;
+    box-shadow:0 8px 24px rgba(15,32,48,.3);
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  [hidden]{display:none !important}
+  @media(prefers-reduced-motion:reduce){*{transition:none !important;animation:none !important}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap topbar-in">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="12" height="18" rx="2"/><path d="M12.8 6.2 9.9 11h2.1l-1 4.2 3.3-5.2h-2.1z" fill="currentColor" stroke="none"/><path d="M17 8h2.2a1.8 1.8 0 0 1 1.8 1.8V17"/></svg>
+      </span>
+      <span>
+        <span class="brand-name">长安大学充电桩空位</span><br />
+        <span class="brand-sub">五校区 · 320 台桩 · 逐口查询</span>
+      </span>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="页面切换">
+      <button class="tab" role="tab" data-view="all" aria-selected="true">全部桩</button>
+      <button class="tab" role="tab" data-view="mine" aria-selected="false">我的桩</button>
+      <button class="tab" role="tab" data-view="map" aria-selected="false">地图</button>
+      <button class="tab" role="tab" data-view="about" aria-selected="false">说明</button>
+    </nav>
+    <div class="top-actions">
+      <span class="nav-search">
+        <span class="search-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg></span>
+        <input class="search-input" type="search" placeholder="搜编号 / 代码 / 分区" aria-label="搜索充电桩" />
+      </span>
+      <button class="btn primary" id="refreshBtn" type="button">
+        <svg id="refreshIco" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>
+        <span id="refreshLbl">刷新状态</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<section class="banner">
+  <div class="wrap banner-in">
+    <div class="banner-top">
+      <div>
+        <h1>全校充电桩空位，一页看清</h1>
+        <p class="lede">渭水、本部北院、本部南院、雁塔、小寨五校区共享充电桩，逐台逐插口显示空闲状态。打开自动更新，不用登录、不用扫码。</p>
+      </div>
+      <span class="banner-search">
+        <span class="search-ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg></span>
+        <input class="search-input" type="search" placeholder="输入桩编号、TY 代码或分区搜索，如 TY-23" aria-label="搜索充电桩" />
+      </span>
+    </div>
+    <div class="stats" id="stats"></div>
+    <div class="status-line" id="statusLine"></div>
+    <div class="alert" id="alertBar" role="alert"></div>
+  </div>
+</section>
+
+<main class="wrap">
+  <!-- 全部桩 -->
+  <section id="view-all">
+    <div class="filters">
+      <div class="chips" id="campusChips" role="group" aria-label="按校区筛选"></div>
+      <select id="areaSelect" aria-label="按分区筛选"></select>
+      <button class="toggle" id="onlyFreeBtn" type="button" aria-pressed="false"><span class="track"></span>只看有空位</button>
+      <select id="sortSelect" aria-label="排序方式">
+        <option value="default">默认排序</option>
+        <option value="free-desc">空闲口最多</option>
+        <option value="free-asc">空闲口最少</option>
+        <option value="code">按桩代码</option>
+      </select>
+      <span class="result-count" id="resultCount"></span>
+    </div>
+    <div class="grid" id="grid"></div>
+    <div class="empty" id="gridEmpty" hidden>
+      <div class="big">没有符合条件的充电桩</div>
+      换个关键词，或清除校区 / 分区 /「只看有空位」筛选再试。
+    </div>
+  </section>
+
+  <!-- 我的桩 -->
+  <section id="view-mine" hidden>
+    <div class="section-head">
+      <h2>我的桩</h2>
+      <p>收藏保存在这台设备的浏览器里，每位访客各自保存。点卡片右上角星标，或在详情里加入 / 移出。</p>
+    </div>
+    <div class="grid" id="mineGrid"></div>
+    <div class="empty" id="mineEmpty" hidden>
+      <div class="big">还没有收藏的充电桩</div>
+      去「全部桩」里找到常去的桩，点星标加入这里，下次打开一眼就能看到。<br />
+      <button class="btn primary" type="button" data-goto="all" style="margin-top:14px">浏览全部桩</button>
+    </div>
+  </section>
+
+  <!-- 地图 -->
+  <section id="view-map" hidden>
+    <div class="map-controls">
+      <div class="chips" id="mapCampusChips" role="group" aria-label="地图校区切换"></div>
+      <button class="toggle" id="mapOnlyFreeBtn" type="button" aria-pressed="false"><span class="track"></span>只看有空位</button>
+      <button class="btn" id="locateBtn" type="button">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/><circle cx="12" cy="12" r="7.5"/></svg>
+        定位到我
+      </button>
+      <button class="btn" id="mapBackBtn" type="button" hidden>← 返回分区聚合</button>
+    </div>
+    <div class="map-fallback" id="mapFallback">
+      <div class="big" style="font-size:16px;color:var(--text);font-weight:650">地图底图加载失败</div>
+      可能是网络受限。下方分区列表照常可用，点任意分区即可看该分区的桩；也可以切回列表浏览。
+      <br /><button class="btn primary" type="button" data-goto="all" style="margin-top:12px">切回列表</button>
+    </div>
+    <div id="map" role="application" aria-label="充电桩分布地图"></div>
+    <p class="map-note">圈内数字为该分区当前空闲插口总数；点分区展开逐台桩，点桩看逐口状态。桩位坐标来自公开目录，为示意位置、非导航级精度，找分区和大致排布够用，具体位置以现场为准。底图 © OpenStreetMap contributors © CARTO。</p>
+    <div class="area-list" id="areaList"></div>
+  </section>
+
+  <!-- 说明 -->
+  <section id="view-about" hidden>
+    <div class="section-head"><h2>说明</h2><p>数据从哪来、新不新、怎么读。</p></div>
+    <div class="about-grid">
+      <div class="about-card">
+        <h3>数据来源</h3>
+        <p>本站是纯静态页面，无服务端、无登录、不收集任何凭证。打开页面时，浏览器直接读取开源项目 <a href="https://github.com/Qishihe/longsong-chd-charger" target="_blank" rel="noopener">longsong-chd-charger</a> 在 <a href="https://chd-charge.pages.dev" target="_blank" rel="noopener">chd-charge.pages.dev</a> 公开的只读接口：设备目录 <code>catalog.json</code>（320 台桩、20 个分区）与全校状态快照 <code>/api/snap?area=all</code>。之后每 5 分钟自动刷新一次，也可点「刷新状态」手动更新（60 秒内重复刷新会复用缓存，避免频繁请求）。</p>
+        <p>若浏览器直连快照接口被跨域策略拦截，页面会改经公开只读转发通道读取同一份公开数据；转发只传递这份公开快照，不携带你的任何个人信息。请求全部失败时，页面保留上次数据并明确提示，不会把未知猜成空闲。</p>
+      </div>
+      <div class="about-card">
+        <h3>新鲜度口径</h3>
+        <ul>
+          <li>快照由开源项目服务端定时采样，<strong>不是秒级实时</strong>：白天约 5–15 分钟一轮，夜间可达 1 小时一轮。</li>
+          <li>每张卡片、每个分区都有自己的采样时间；横幅显示最近采样时间与最早分区的数据年龄。</li>
+          <li>某台桩的采样超过服务端给出的过期阈值（当前 30 分钟）时，卡片会标灰并标注「数据较旧」，请谨慎参考。</li>
+          <li>快照里缺失的桩显示「未知」，不等于满位。出发前请以页面采样时间和现场 / 小程序为准。</li>
+        </ul>
+      </div>
+      <div class="about-card">
+        <h3>状态怎么读</h3>
+        <div class="legend">
+          <span><span class="port free"></span>绿块 = 该插口空闲</span>
+          <span><span class="port used"></span>红块 = 非空闲（占用 / 异常 / 离线）</span>
+          <span><span class="port unknown"></span>灰块 = 未知</span>
+        </div>
+        <p style="margin-top:12px">卡片上的小方块与插口一一对应，从左到右为 1 号口、2 号口……大多数桩 4 个口，个别桩 2 / 10 / 20 个口。「空闲 2/4」表示 4 个口里有 2 个空闲。点任意卡片可看逐口详情，并加入「我的桩」。</p>
+      </div>
+      <div class="about-card">
+        <h3>收藏、地图与致谢</h3>
+        <ul>
+          <li>「我的桩」收藏保存在你自己浏览器的 localStorage 里，不上传、不跨设备同步；默认收藏 TY-23（渭水-朝晖体育场南）。</li>
+          <li>地图坐标为公开目录的 GCJ-02 示意坐标，已转换为 WGS84 叠加到底图；精度只够找分区与大致排布，非导航级。「定位到我」只在你点击时请求定位，不保存位置。</li>
+          <li>感谢开源项目 longsong-chd-charger 及其维护者与参与采集桩位信息的同学。本站与长安大学及任何充电桩运营商无隶属关系，查询结果仅供参考。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap footer-in">
+    数据来源：开源项目 <a href="https://github.com/Qishihe/longsong-chd-charger" target="_blank" rel="noopener">longsong-chd-charger</a> 公开只读快照（<a href="https://chd-charge.pages.dev" target="_blank" rel="noopener">chd-charge.pages.dev</a>）· 快照非秒级实时，实际可用状态以现场 / 小程序为准。<br />
+    本站为学生公益查询页，与长安大学及充电桩运营商无隶属关系。地图底图 © OpenStreetMap contributors © CARTO。
+  </div>
+</footer>
+
+<div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal" id="modalBox"></div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+"use strict";
+/* 长安大学充电桩空位 — 纯静态分享版
+   数据: chd-charge.pages.dev 公开只读接口 (catalog.json + /api/snap?area=all)
+   无服务端 / 无登录 / 无凭证。收藏存浏览器 localStorage。 */
+var CATALOG_URL = "https://chd-charge.pages.dev/catalog.json";
+var SNAP_URL = "https://chd-charge.pages.dev/api/snap?area=all";
+var FAV_KEY = "chd-charge-favs-v1";
+var CAMPUSES = ["渭水", "北院", "南院", "雁塔", "小寨"];
+var CAMPUS_LABEL = { "渭水": "渭水校区", "北院": "本部北院", "南院": "本部南院", "雁塔": "雁塔校区", "小寨": "小寨校区" };
+
+/* 内置兜底快照（构建时抓取）：首屏立即可看，接口失败时保留并标明采样时间 */
+var FALLBACK = {"catalog":{"areas":[{"key":"chaohui","name":"朝晖体育场南","location":"渭水-朝晖体育场南","count":36,"anchor":[108.911338,34.373901]},{"key":"beimen","name":"北门","location":"渭水-北门","count":37,"anchor":[108.911279,34.375794]},{"key":"b20","name":"20号楼","location":"渭水-20号楼","count":24,"anchor":[108.893488,34.367484]},{"key":"wuye","name":"物业服务中心","location":"渭水-物业服务中心","count":12,"anchor":[108.895961,34.369974]},{"key":"zhu","name":"住宅","location":"渭水-住宅","count":8,"anchor":[108.892499,34.370764]},{"key":"beiyuan","name":"体育馆北停车场","location":"北院-体育馆北停车场","count":57,"anchor":[108.95858,34.23394]},{"key":"shuiyuan","name":"水利与环境学院","location":"雁塔-水利与环境学院","count":3,"anchor":[108.958557,34.225289]},{"key":"tushuguan","name":"图书馆","location":"雁塔-图书馆","count":8,"anchor":[108.960791,34.225449]},{"key":"w5","name":"5号学生公寓南部","location":"雁塔-5号学生公寓南部","count":12,"anchor":[108.961097,34.226128]},{"key":"park","name":"停车场出口","location":"雁塔-停车场出口","count":3,"anchor":[108.961823,34.22612]},{"key":"n3se","name":"3号楼东南","location":"南院-3号楼东南","count":12,"anchor":[108.951577,34.229398]},{"key":"n7","name":"二区7号楼","location":"南院-二区7号楼","count":9,"anchor":[108.95315,34.229458]},{"key":"n7b","name":"三区7号楼","location":"南院-三区7号楼","count":14,"anchor":[108.953366,34.228211]},{"key":"n9","name":"9号楼","location":"南院-9号楼","count":12,"anchor":[108.950044,34.227947]},{"key":"ndoor","name":"东门","location":"南院-东门","count":8,"anchor":[108.955544,34.229496]},{"key":"gonglunan","name":"公路学院南","location":"渭水-公路学院南","count":24,"anchor":[108.893854,34.366527]},{"key":"hongyuan1","name":"鸿远1区","location":"渭水-鸿远1区","count":24,"anchor":[108.900085,34.368034]},{"key":"xzb","name":"学生食堂北","location":"小寨-学生食堂北","count":3,"anchor":[108.949386,34.224921]},{"key":"xza","name":"学生食堂西北","location":"小寨-学生食堂西北","count":9,"anchor":[108.949515,34.224853]},{"key":"xzc","name":"南门北","location":"小寨-南门北","count":5,"anchor":[108.949751,34.223282]}],"devices":[{"id":"XLA29282","code":"TY-01","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.91011,"lat":34.374531},{"id":"XLA30300","code":"TY-02","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.910113,"lat":34.374458},{"id":"XLA29720","code":"TY-03","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.910123,"lat":34.374386},{"id":"XLA23805","code":"TY-04","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.910139,"lat":34.374315},{"id":"XLA23789","code":"TY-05","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.910161,"lat":34.374246},{"id":"XLA23807","code":"TY-06","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.910189,"lat":34.374178},{"id":"XLA29401","code":"TY-07","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.910222,"lat":34.374113},{"id":"XLA29452","code":"TY-08","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.910262,"lat":34.374051},{"id":"XLA30468","code":"TY-09","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.910307,"lat":34.373991},{"id":"XLA29410","code":"TY-10","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.910357,"lat":34.373936},{"id":"XLA28826","code":"TY-11","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.910411,"lat":34.373885},{"id":"XLA29207","code":"TY-12","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.91047,"lat":34.373838},{"id":"XLA28792","code":"TY-13","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.911624,"lat":34.373838},{"id":"XLA29463","code":"TY-14","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.911653,"lat":34.373859},{"id":"XLA29108","code":"TY-15","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.91168,"lat":34.373882},{"id":"XLA29233","code":"TY-16","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.911707,"lat":34.373906},{"id":"XLA29269","code":"TY-17","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.911733,"lat":34.373931},{"id":"XLA29137","code":"TY-18","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.911757,"lat":34.373957},{"id":"XLA28827","code":"TY-19","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.911781,"lat":34.373984},{"id":"XLA29316","code":"TY-20","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.911803,"lat":34.374012},{"id":"XLA29438","code":"TY-21","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.911825,"lat":34.37404},{"id":"XLA28838","code":"TY-22","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.911845,"lat":34.374069},{"id":"XLA29388","code":"TY-23","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.911863,"lat":34.374099},{"id":"XLA29417","code":"TY-24","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.911881,"lat":34.37413},{"id":"XLA29439","code":"TY-25","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.911897,"lat":34.374161},{"id":"XLA29004","code":"TY-26","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.911912,"lat":34.374193},{"id":"XLA29125","code":"TY-27","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.911926,"lat":34.374225},{"id":"XLA29002","code":"TY-28","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.911938,"lat":34.374258},{"id":"XLA29287","code":"TY-29","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.911948,"lat":34.374291},{"id":"XLA29208","code":"TY-30","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.911958,"lat":34.374325},{"id":"XLA28875","code":"TY-31","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.911966,"lat":34.374359},{"id":"XLA29402","code":"TY-32","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.911972,"lat":34.374393},{"id":"XLA28866","code":"TY-33","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.911977,"lat":34.374427},{"id":"XLA29035","code":"TY-34","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.911981,"lat":34.374462},{"id":"XLA29277","code":"TY-35","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.911983,"lat":34.374496},{"id":"XLA29464","code":"TY-36","area":"chaohui","location":"渭水-朝晖体育场南","ports":4,"lng":108.911984,"lat":34.374531},{"id":"XLB03249","code":"A01","area":"beimen","location":"渭水-北门","ports":4,"lng":108.908035,"lat":34.375101},{"id":"XLB03277","code":"A02","area":"beimen","location":"渭水-北门","ports":4,"lng":108.907973,"lat":34.375086},{"id":"XLB02992","code":"A03","area":"beimen","location":"渭水-北门","ports":4,"lng":108.907912,"lat":34.375071},{"id":"XLB03769","code":"A04","area":"beimen","location":"渭水-北门","ports":4,"lng":108.90785,"lat":34.375055},{"id":"XLB03721","code":"A05","area":"beimen","location":"渭水-北门","ports":4,"lng":108.907788,"lat":34.37504},{"id":"XLB03595","code":"A06","area":"beimen","location":"渭水-北门","ports":4,"lng":108.907726,"lat":34.375024},{"id":"XLB03690","code":"B01","area":"beimen","location":"渭水-北门","ports":4,"lng":108.908063,"lat":34.375025},{"id":"XLB04421","code":"B02","area":"beimen","location":"渭水-北门","ports":4,"lng":108.908001,"lat":34.37501},{"id":"XLB03596","code":"B03","area":"beimen","location":"渭水-北门","ports":4,"lng":108.907939,"lat":34.374994},{"id":"XLB04169","code":"B04","area":"beimen","location":"渭水-北门","ports":4,"lng":108.907877,"lat":34.374979},{"id":"XLB03319","code":"B05","area":"beimen","location":"渭水-北门","ports":4,"lng":108.907815,"lat":34.374964},{"id":"XLB04471","code":"B06","area":"beimen","location":"渭水-北门","ports":4,"lng":108.907753,"lat":34.374948},{"id":"XLB03770","code":"C01","area":"beimen","location":"渭水-北门","ports":4,"lng":108.908162,"lat":34.375133},{"id":"XLB03739","code":"C02","area":"beimen","location":"渭水-北门","ports":4,"lng":108.908224,"lat":34.375148},{"id":"XLB03270","code":"C03","area":"beimen","location":"渭水-北门","ports":4,"lng":108.908285,"lat":34.375164},{"id":"XLB03467","code":"C04","area":"beimen","location":"渭水-北门","ports":4,"lng":108.908347,"lat":34.375179},{"id":"XLB03170","code":"C05","area":"beimen","location":"渭水-北门","ports":4,"lng":108.908409,"lat":34.375195},{"id":"XLB03169","code":"C06","area":"beimen","location":"渭水-北门","ports":4,"lng":108.908471,"lat":34.37521},{"id":"XLB02946","code":"C07","area":"beimen","location":"渭水-北门","ports":4,"lng":108.908533,"lat":34.375225},{"id":"XLB03412","code":"C08","area":"beimen","location":"渭水-北门","ports":4,"lng":108.908594,"lat":34.375241},{"id":"XLB03335","code":"C09","area":"beimen","location":"渭水-北门","ports":4,"lng":108.908656,"lat":34.375256},{"id":"XLB03199","code":"C10","area":"beimen","location":"渭水-北门","ports":4,"lng":108.908718,"lat":34.375272},{"id":"XLB03131","code":"C11","area":"beimen","location":"渭水-北门","ports":4,"lng":108.90878,"lat":34.375287},{"id":"XLB03899","code":"D01","area":"beimen","location":"渭水-北门","ports":4,"lng":108.908206,"lat":34.375061},{"id":"XLB03991","code":"D02","area":"beimen","location":"渭水-北门","ports":4,"lng":108.908267,"lat":34.375076},{"id":"XLB03298","code":"D03","area":"beimen","location":"渭水-北门","ports":4,"lng":108.908328,"lat":34.375091},{"id":"XLB01363","code":"D04","area":"beimen","location":"渭水-北门","ports":4,"lng":108.908388,"lat":34.375106},{"id":"XLB01288","code":"D05","area":"beimen","location":"渭水-北门","ports":4,"lng":108.908449,"lat":34.375122},{"id":"XLB01367","code":"D06","area":"beimen","location":"渭水-北门","ports":4,"lng":108.90851,"lat":34.375137},{"id":"XLB01228","code":"D07","area":"beimen","location":"渭水-北门","ports":4,"lng":108.90857,"lat":34.375152},{"id":"XLB04138","code":"D08","area":"beimen","location":"渭水-北门","ports":4,"lng":108.908631,"lat":34.375167},{"id":"XLB03369","code":"D09","area":"beimen","location":"渭水-北门","ports":4,"lng":108.908692,"lat":34.375182},{"id":"XLB03403","code":"D10","area":"beimen","location":"渭水-北门","ports":4,"lng":108.908753,"lat":34.375197},{"id":"XLB04215","code":"D11","area":"beimen","location":"渭水-北门","ports":4,"lng":108.908813,"lat":34.375212},{"id":"XLB03505","code":"D12","area":"beimen","location":"渭水-北门","ports":4,"lng":108.908874,"lat":34.375228},{"id":"XLB03062","code":"D13","area":"beimen","location":"渭水-北门","ports":4,"lng":108.908935,"lat":34.375243},{"id":"XLB03357","code":"D14","area":"beimen","location":"渭水-北门","ports":4,"lng":108.908996,"lat":34.375258},{"id":"XLA36125","code":"E-01","area":"b20","location":"渭水-20号楼","ports":4,"lng":108.892845,"lat":34.367344},{"id":"XLA35420","code":"E-02","area":"b20","location":"渭水-20号楼","ports":4,"lng":108.892901,"lat":34.367357},{"id":"XLA31449","code":"E-03","area":"b20","location":"渭水-20号楼","ports":4,"lng":108.892956,"lat":34.367369},{"id":"XLA31931","code":"E-04","area":"b20","location":"渭水-20号楼","ports":4,"lng":108.893012,"lat":34.367381},{"id":"XLA31844","code":"E-05","area":"b20","location":"渭水-20号楼","ports":4,"lng":108.893068,"lat":34.367393},{"id":"XLA31743","code":"E-06","area":"b20","location":"渭水-20号楼","ports":4,"lng":108.893124,"lat":34.367405},{"id":"XLA31746","code":"E-07","area":"b20","location":"渭水-20号楼","ports":4,"lng":108.89318,"lat":34.367417},{"id":"XLA35361","code":"E-08","area":"b20","location":"渭水-20号楼","ports":4,"lng":108.893236,"lat":34.367429},{"id":"XLA31757","code":"E-09","area":"b20","location":"渭水-20号楼","ports":4,"lng":108.893292,"lat":34.367441},{"id":"XLA33369","code":"E-10","area":"b20","location":"渭水-20号楼","ports":4,"lng":108.893348,"lat":34.367453},{"id":"XLA35428","code":"E-11","area":"b20","location":"渭水-20号楼","ports":4,"lng":108.893404,"lat":34.367465},{"id":"XLA36092","code":"E-12","area":"b20","location":"渭水-20号楼","ports":4,"lng":108.89346,"lat":34.367478},{"id":"XLA32017","code":"E-13","area":"b20","location":"渭水-20号楼","ports":4,"lng":108.893516,"lat":34.36749},{"id":"XLA35369","code":"E-14","area":"b20","location":"渭水-20号楼","ports":4,"lng":108.893572,"lat":34.367502},{"id":"XLA36186","code":"E-15","area":"b20","location":"渭水-20号楼","ports":4,"lng":108.893628,"lat":34.367514},{"id":"XLA31748","code":"E-16","area":"b20","location":"渭水-20号楼","ports":4,"lng":108.893684,"lat":34.367526},{"id":"XLA35413","code":"E-17","area":"b20","location":"渭水-20号楼","ports":4,"lng":108.89374,"lat":34.367538},{"id":"XLA32266","code":"E-18","area":"b20","location":"渭水-20号楼","ports":4,"lng":108.893796,"lat":34.36755},{"id":"XLA31759","code":"E-19","area":"b20","location":"渭水-20号楼","ports":4,"lng":108.893852,"lat":34.367562},{"id":"XLA35364","code":"E-20","area":"b20","location":"渭水-20号楼","ports":4,"lng":108.893908,"lat":34.367574},{"id":"XLA35511","code":"E-21","area":"b20","location":"渭水-20号楼","ports":4,"lng":108.893963,"lat":34.367586},{"id":"XLA35363","code":"E-22","area":"b20","location":"渭水-20号楼","ports":4,"lng":108.894019,"lat":34.367599},{"id":"XLA31980","code":"E-23","area":"b20","location":"渭水-20号楼","ports":4,"lng":108.894075,"lat":34.367611},{"id":"XLA35421","code":"E-24","area":"b20","location":"渭水-20号楼","ports":4,"lng":108.894131,"lat":34.367623},{"id":"XLA55127","code":"W-01","area":"wuye","location":"渭水-物业服务中心","ports":4,"lng":108.896,"lat":34.36979},{"id":"XLA29284","code":"W-02","area":"wuye","location":"渭水-物业服务中心","ports":4,"lng":108.895993,"lat":34.369823},{"id":"XLA28839","code":"W-03","area":"wuye","location":"渭水-物业服务中心","ports":4,"lng":108.895986,"lat":34.369857},{"id":"XLA29461","code":"W-04","area":"wuye","location":"渭水-物业服务中心","ports":4,"lng":108.895978,"lat":34.369891},{"id":"XLB04073","code":"W-05","area":"wuye","location":"渭水-物业服务中心","ports":4,"lng":108.895971,"lat":34.369924},{"id":"XLA29263","code":"W-06","area":"wuye","location":"渭水-物业服务中心","ports":4,"lng":108.895964,"lat":34.369958},{"id":"XLA29408","code":"W-07","area":"wuye","location":"渭水-物业服务中心","ports":4,"lng":108.895957,"lat":34.369991},{"id":"XLA28996","code":"W-08","area":"wuye","location":"渭水-物业服务中心","ports":4,"lng":108.89595,"lat":34.370025},{"id":"XLA29457","code":"W-09","area":"wuye","location":"渭水-物业服务中心","ports":4,"lng":108.895943,"lat":34.370058},{"id":"XLA35412","code":"W-10","area":"wuye","location":"渭水-物业服务中心","ports":4,"lng":108.895935,"lat":34.370092},{"id":"XLA36111","code":"W-11","area":"wuye","location":"渭水-物业服务中心","ports":4,"lng":108.895928,"lat":34.370125},{"id":"XLB04070","code":"W-12","area":"wuye","location":"渭水-物业服务中心","ports":4,"lng":108.895921,"lat":34.370159},{"id":"865777078529432","code":"Z-01","area":"zhu","location":"渭水-住宅","ports":20,"lng":108.891915,"lat":34.370621},{"id":"866907053459649","code":"Z-02","area":"zhu","location":"渭水-住宅","ports":20,"lng":108.892082,"lat":34.370662},{"id":"863069059213877","code":"Z-03","area":"zhu","location":"渭水-住宅","ports":20,"lng":108.892249,"lat":34.370703},{"id":"866907052208807","code":"Z-04","area":"zhu","location":"渭水-住宅","ports":20,"lng":108.892416,"lat":34.370744},{"id":"860048071208423","code":"Z-05","area":"zhu","location":"渭水-住宅","ports":2,"lng":108.892583,"lat":34.370785},{"id":"860048071219040","code":"Z-06","area":"zhu","location":"渭水-住宅","ports":2,"lng":108.89275,"lat":34.370826},{"id":"862289058733268","code":"Z-07","area":"zhu","location":"渭水-住宅","ports":10,"lng":108.892917,"lat":34.370867},{"id":"862289058759602","code":"Z-08","area":"zhu","location":"渭水-住宅","ports":10,"lng":108.893084,"lat":34.370908},{"id":"XLA69119","code":"B1-01","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.95818,"lat":34.23373},{"id":"XLA81876","code":"B1-02","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.95818,"lat":34.23379},{"id":"XLA35478","code":"B1-03","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.95818,"lat":34.23385},{"id":"XLA83752","code":"B1-04","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.95818,"lat":34.23391},{"id":"XLA31765","code":"B1-05","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.95818,"lat":34.23397},{"id":"XLA83567","code":"B1-06","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.95818,"lat":34.23403},{"id":"XLA83760","code":"B1-07","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.95818,"lat":34.23409},{"id":"XLA83833","code":"B1-08","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.95818,"lat":34.23415},{"id":"XLA69090","code":"B2-01","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.958313,"lat":34.23373},{"id":"XLA83727","code":"B2-02","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.958313,"lat":34.23379},{"id":"XLA36112","code":"B2-03","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.958313,"lat":34.23385},{"id":"XLA83648","code":"B2-04","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.958313,"lat":34.23391},{"id":"XLA83725","code":"B2-05","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.958313,"lat":34.23397},{"id":"XLA81873","code":"B2-06","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.958313,"lat":34.23403},{"id":"XLA80270","code":"B2-07","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.958313,"lat":34.23409},{"id":"XLA69107","code":"B2-08","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.958313,"lat":34.23415},{"id":"XLA83560","code":"B3-01","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.958447,"lat":34.23373},{"id":"XLA35352","code":"B3-02","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.958447,"lat":34.23379},{"id":"XLA35419","code":"B3-03","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.958447,"lat":34.23385},{"id":"XLA81871","code":"B3-04","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.958447,"lat":34.23391},{"id":"XLA83589","code":"B3-05","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.958447,"lat":34.23397},{"id":"XLA83819","code":"B3-06","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.958447,"lat":34.23403},{"id":"XLA81837","code":"B3-07","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.958447,"lat":34.23409},{"id":"XLA36083","code":"B3-08","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.958447,"lat":34.23415},{"id":"XLA83627","code":"B4-01","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.95858,"lat":34.23373},{"id":"XLA83557","code":"B4-02","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.95858,"lat":34.23379},{"id":"XLA83643","code":"B4-03","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.95858,"lat":34.23385},{"id":"XLA35663","code":"B4-04","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.95858,"lat":34.23391},{"id":"XLA81866","code":"B4-05","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.95858,"lat":34.23397},{"id":"XLA83519","code":"B4-06","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.95858,"lat":34.23403},{"id":"XLA81880","code":"B4-07","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.95858,"lat":34.23409},{"id":"XLA36095","code":"B4-08","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.95858,"lat":34.23415},{"id":"XLA81865","code":"B5-01","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.958713,"lat":34.23373},{"id":"XLA36102","code":"B5-02","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.958713,"lat":34.23379},{"id":"XLA81845","code":"B5-03","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.958713,"lat":34.23385},{"id":"XLA81827","code":"B5-04","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.958713,"lat":34.23391},{"id":"XLA81879","code":"B5-05","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.958713,"lat":34.23397},{"id":"XLA81825","code":"B5-06","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.958713,"lat":34.23403},{"id":"XLA35386","code":"B5-07","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.958713,"lat":34.23409},{"id":"XLA35376","code":"B5-08","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.958713,"lat":34.23415},{"id":"XLA83642","code":"B6-01","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.958847,"lat":34.23373},{"id":"XLA83565","code":"B6-02","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.958847,"lat":34.23379},{"id":"XLA83585","code":"B6-03","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.958847,"lat":34.23385},{"id":"XLA31825","code":"B6-04","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.958847,"lat":34.23391},{"id":"XLA83498","code":"B6-05","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.958847,"lat":34.23397},{"id":"XLA81854","code":"B6-06","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.958847,"lat":34.23403},{"id":"XLA83457","code":"B6-07","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.958847,"lat":34.23409},{"id":"XLA83545","code":"B6-08","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.958847,"lat":34.23415},{"id":"XLA81872","code":"B7-01","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.95898,"lat":34.233727},{"id":"XLA83538","code":"B7-02","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.95898,"lat":34.23378},{"id":"XLA83675","code":"B7-03","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.95898,"lat":34.233833},{"id":"XLA80268","code":"B7-04","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.95898,"lat":34.233887},{"id":"XLA81877","code":"B7-05","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.95898,"lat":34.23394},{"id":"XLA83646","code":"B7-06","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.95898,"lat":34.233993},{"id":"XLA31751","code":"B7-07","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.95898,"lat":34.234047},{"id":"XLA81843","code":"B7-08","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.95898,"lat":34.2341},{"id":"XLA80065","code":"B7-09","area":"beiyuan","location":"北院-体育馆北停车场","ports":4,"lng":108.95898,"lat":34.234153},{"id":"XLA29643","code":"Y-01","area":"shuiyuan","location":"雁塔-水利与环境学院","ports":4,"lng":108.958558,"lat":34.225242},{"id":"XLA32300","code":"Y-02","area":"shuiyuan","location":"雁塔-水利与环境学院","ports":4,"lng":108.958558,"lat":34.225288},{"id":"XLA29734","code":"Y-03","area":"shuiyuan","location":"雁塔-水利与环境学院","ports":4,"lng":108.958558,"lat":34.225335},{"id":"XLB04443","code":"T-01","area":"tushuguan","location":"雁塔-图书馆","ports":4,"lng":108.960791,"lat":34.225386},{"id":"XLB04358","code":"T-02","area":"tushuguan","location":"雁塔-图书馆","ports":4,"lng":108.960791,"lat":34.225404},{"id":"XLB04200","code":"T-03","area":"tushuguan","location":"雁塔-图书馆","ports":4,"lng":108.960791,"lat":34.225422},{"id":"XLB03660","code":"T-04","area":"tushuguan","location":"雁塔-图书馆","ports":4,"lng":108.960791,"lat":34.22544},{"id":"XLB03551","code":"T-05","area":"tushuguan","location":"雁塔-图书馆","ports":4,"lng":108.960791,"lat":34.225458},{"id":"XLB03577","code":"T-06","area":"tushuguan","location":"雁塔-图书馆","ports":4,"lng":108.960791,"lat":34.225476},{"id":"XLB02955","code":"T-07","area":"tushuguan","location":"雁塔-图书馆","ports":4,"lng":108.960791,"lat":34.225494},{"id":"XLB03439","code":"T-08","area":"tushuguan","location":"雁塔-图书馆","ports":4,"lng":108.960791,"lat":34.225512},{"id":"XLB03069","code":"W-01","area":"w5","location":"雁塔-5号学生公寓南部","ports":4,"lng":108.961322,"lat":34.226155},{"id":"XLB03300","code":"W-02","area":"w5","location":"雁塔-5号学生公寓南部","ports":4,"lng":108.961232,"lat":34.226155},{"id":"XLB03261","code":"W-03","area":"w5","location":"雁塔-5号学生公寓南部","ports":4,"lng":108.961142,"lat":34.226155},{"id":"XLB03149","code":"W-04","area":"w5","location":"雁塔-5号学生公寓南部","ports":4,"lng":108.961052,"lat":34.226155},{"id":"XLB03382","code":"W-05","area":"w5","location":"雁塔-5号学生公寓南部","ports":4,"lng":108.960962,"lat":34.226155},{"id":"XLB02952","code":"W-06","area":"w5","location":"雁塔-5号学生公寓南部","ports":4,"lng":108.960872,"lat":34.226155},{"id":"XLB03089","code":"W-07","area":"w5","location":"雁塔-5号学生公寓南部","ports":4,"lng":108.961322,"lat":34.2261},{"id":"XLB02965","code":"W-08","area":"w5","location":"雁塔-5号学生公寓南部","ports":4,"lng":108.961232,"lat":34.2261},{"id":"XLB03556","code":"W-09","area":"w5","location":"雁塔-5号学生公寓南部","ports":4,"lng":108.961142,"lat":34.2261},{"id":"XLB03421","code":"W-10","area":"w5","location":"雁塔-5号学生公寓南部","ports":4,"lng":108.961052,"lat":34.2261},{"id":"XLB03641","code":"W-11","area":"w5","location":"雁塔-5号学生公寓南部","ports":4,"lng":108.960962,"lat":34.2261},{"id":"XLB04207","code":"W-12","area":"w5","location":"雁塔-5号学生公寓南部","ports":4,"lng":108.960872,"lat":34.2261},{"id":"XLA32275","code":"P-01","area":"park","location":"雁塔-停车场出口","ports":4,"lng":108.961883,"lat":34.22611},{"id":"XLA32372","code":"P-02","area":"park","location":"雁塔-停车场出口","ports":4,"lng":108.961823,"lat":34.22611},{"id":"XLA32254","code":"P-03","area":"park","location":"雁塔-停车场出口","ports":4,"lng":108.961763,"lat":34.22611},{"id":"XLA35431","code":"S-01","area":"n3se","location":"南院-3号楼东南","ports":4,"lng":108.951305,"lat":34.229366},{"id":"XLA31760","code":"S-02","area":"n3se","location":"南院-3号楼东南","ports":4,"lng":108.951343,"lat":34.229366},{"id":"XLA31756","code":"S-03","area":"n3se","location":"南院-3号楼东南","ports":4,"lng":108.951381,"lat":34.229366},{"id":"XLA31741","code":"S-04","area":"n3se","location":"南院-3号楼东南","ports":4,"lng":108.951305,"lat":34.229398},{"id":"XLA81836","code":"S-05","area":"n3se","location":"南院-3号楼东南","ports":4,"lng":108.951343,"lat":34.229398},{"id":"XLA80073","code":"S-06","area":"n3se","location":"南院-3号楼东南","ports":4,"lng":108.951381,"lat":34.229398},{"id":"XLA31739","code":"E-01","area":"n3se","location":"南院-3号楼东南","ports":4,"lng":108.951734,"lat":34.229398},{"id":"XLA30618","code":"E-02","area":"n3se","location":"南院-3号楼东南","ports":4,"lng":108.951772,"lat":34.229398},{"id":"XLA29618","code":"E-03","area":"n3se","location":"南院-3号楼东南","ports":4,"lng":108.951734,"lat":34.22943},{"id":"XLA32616","code":"E-04","area":"n3se","location":"南院-3号楼东南","ports":4,"lng":108.951772,"lat":34.22943},{"id":"XLA36110","code":"E-05","area":"n3se","location":"南院-3号楼东南","ports":4,"lng":108.951848,"lat":34.229398},{"id":"XLA83529","code":"E-06","area":"n3se","location":"南院-3号楼东南","ports":4,"lng":108.951848,"lat":34.22943},{"id":"XLA29751","code":"L-01","area":"n7","location":"南院-二区7号楼","ports":4,"lng":108.953112,"lat":34.229426},{"id":"XLA32294","code":"L-02","area":"n7","location":"南院-二区7号楼","ports":4,"lng":108.95315,"lat":34.229426},{"id":"XLA29684","code":"L-03","area":"n7","location":"南院-二区7号楼","ports":4,"lng":108.953188,"lat":34.229426},{"id":"XLA29686","code":"L-04","area":"n7","location":"南院-二区7号楼","ports":4,"lng":108.953112,"lat":34.229458},{"id":"XLA32441","code":"L-05","area":"n7","location":"南院-二区7号楼","ports":4,"lng":108.95315,"lat":34.229458},{"id":"XLA29904","code":"L-06","area":"n7","location":"南院-二区7号楼","ports":4,"lng":108.953188,"lat":34.229458},{"id":"XLA32396","code":"L-07","area":"n7","location":"南院-二区7号楼","ports":4,"lng":108.953112,"lat":34.22949},{"id":"XLA32319","code":"L-08","area":"n7","location":"南院-二区7号楼","ports":4,"lng":108.95315,"lat":34.22949},{"id":"XLA29863","code":"L-09","area":"n7","location":"南院-二区7号楼","ports":4,"lng":108.953188,"lat":34.22949},{"id":"XLB03114","code":"K-01","area":"ndoor","location":"南院-东门","ports":4,"lng":108.955517,"lat":34.229434},{"id":"XLB03048","code":"K-02","area":"ndoor","location":"南院-东门","ports":4,"lng":108.955517,"lat":34.229465},{"id":"XLB00031","code":"K-03","area":"ndoor","location":"南院-东门","ports":4,"lng":108.955517,"lat":34.229497},{"id":"XLB03142","code":"K-04","area":"ndoor","location":"南院-东门","ports":4,"lng":108.955571,"lat":34.229434},{"id":"XLB03102","code":"K-05","area":"ndoor","location":"南院-东门","ports":4,"lng":108.955571,"lat":34.229465},{"id":"XLB01380","code":"K-06","area":"ndoor","location":"南院-东门","ports":4,"lng":108.955571,"lat":34.229497},{"id":"XLB01394","code":"K-07","area":"ndoor","location":"南院-东门","ports":4,"lng":108.955517,"lat":34.229528},{"id":"XLB01194","code":"K-08","area":"ndoor","location":"南院-东门","ports":4,"lng":108.955517,"lat":34.229559},{"id":"XLB03118","code":"G-01","area":"gonglunan","location":"渭水-公路学院南","ports":4,"lng":108.894206,"lat":34.366621},{"id":"XLB04444","code":"G-02","area":"gonglunan","location":"渭水-公路学院南","ports":4,"lng":108.89418,"lat":34.366614},{"id":"XLB03656","code":"G-03","area":"gonglunan","location":"渭水-公路学院南","ports":4,"lng":108.894154,"lat":34.366607},{"id":"XLB03990","code":"G-04","area":"gonglunan","location":"渭水-公路学院南","ports":4,"lng":108.894128,"lat":34.3666},{"id":"YNA46853","code":"G-05","area":"gonglunan","location":"渭水-公路学院南","ports":4,"lng":108.894102,"lat":34.366593},{"id":"YNA50537","code":"G-06","area":"gonglunan","location":"渭水-公路学院南","ports":4,"lng":108.894077,"lat":34.366586},{"id":"YNA50399","code":"G-07","area":"gonglunan","location":"渭水-公路学院南","ports":4,"lng":108.894014,"lat":34.36657},{"id":"YNA50383","code":"G-08","area":"gonglunan","location":"渭水-公路学院南","ports":4,"lng":108.893988,"lat":34.366563},{"id":"YNA46861","code":"G-09","area":"gonglunan","location":"渭水-公路学院南","ports":4,"lng":108.893963,"lat":34.366556},{"id":"YNA50431","code":"G-10","area":"gonglunan","location":"渭水-公路学院南","ports":4,"lng":108.893937,"lat":34.366549},{"id":"YNA39555","code":"G-11","area":"gonglunan","location":"渭水-公路学院南","ports":4,"lng":108.893911,"lat":34.366542},{"id":"YNA44751","code":"G-12","area":"gonglunan","location":"渭水-公路学院南","ports":4,"lng":108.893885,"lat":34.366535},{"id":"YNA50694","code":"G-13","area":"gonglunan","location":"渭水-公路学院南","ports":4,"lng":108.893823,"lat":34.366518},{"id":"YNA50395","code":"G-14","area":"gonglunan","location":"渭水-公路学院南","ports":4,"lng":108.893797,"lat":34.366511},{"id":"YNA46794","code":"G-15","area":"gonglunan","location":"渭水-公路学院南","ports":4,"lng":108.893771,"lat":34.366504},{"id":"YNA50566","code":"G-16","area":"gonglunan","location":"渭水-公路学院南","ports":4,"lng":108.893745,"lat":34.366497},{"id":"YNA50561","code":"G-17","area":"gonglunan","location":"渭水-公路学院南","ports":4,"lng":108.893719,"lat":34.36649},{"id":"YNA50518","code":"G-18","area":"gonglunan","location":"渭水-公路学院南","ports":4,"lng":108.893693,"lat":34.366484},{"id":"YNA50198","code":"G-19","area":"gonglunan","location":"渭水-公路学院南","ports":4,"lng":108.893631,"lat":34.366467},{"id":"YNA50462","code":"G-20","area":"gonglunan","location":"渭水-公路学院南","ports":4,"lng":108.893605,"lat":34.36646},{"id":"YNA50493","code":"G-21","area":"gonglunan","location":"渭水-公路学院南","ports":4,"lng":108.893579,"lat":34.366453},{"id":"YNA50587","code":"G-22","area":"gonglunan","location":"渭水-公路学院南","ports":4,"lng":108.893553,"lat":34.366446},{"id":"YNA50113","code":"G-23","area":"gonglunan","location":"渭水-公路学院南","ports":4,"lng":108.893528,"lat":34.366439},{"id":"YNA35895","code":"G-24","area":"gonglunan","location":"渭水-公路学院南","ports":4,"lng":108.893501,"lat":34.366432},{"id":"XLB03144","code":"H-01","area":"hongyuan1","location":"渭水-鸿远1区","ports":4,"lng":108.899916,"lat":34.368242},{"id":"YNA50257","code":"H-02","area":"hongyuan1","location":"渭水-鸿远1区","ports":4,"lng":108.899873,"lat":34.368229},{"id":"YNA50586","code":"H-03","area":"hongyuan1","location":"渭水-鸿远1区","ports":4,"lng":108.89983,"lat":34.368217},{"id":"YNA50386","code":"H-04","area":"hongyuan1","location":"渭水-鸿远1区","ports":4,"lng":108.899787,"lat":34.368204},{"id":"YNA50274","code":"H-05","area":"hongyuan1","location":"渭水-鸿远1区","ports":4,"lng":108.899745,"lat":34.368192},{"id":"YNA46832","code":"H-06","area":"hongyuan1","location":"渭水-鸿远1区","ports":4,"lng":108.899702,"lat":34.368179},{"id":"YNA50470","code":"H-07","area":"hongyuan1","location":"渭水-鸿远1区","ports":4,"lng":108.899659,"lat":34.368166},{"id":"YNA39556","code":"H-08","area":"hongyuan1","location":"渭水-鸿远1区","ports":4,"lng":108.899616,"lat":34.368154},{"id":"YNA50121","code":"H-09","area":"hongyuan1","location":"渭水-鸿远1区","ports":4,"lng":108.899573,"lat":34.368141},{"id":"YNA50183","code":"H-10","area":"hongyuan1","location":"渭水-鸿远1区","ports":4,"lng":108.89953,"lat":34.368129},{"id":"YNA50468","code":"H-11","area":"hongyuan1","location":"渭水-鸿远1区","ports":4,"lng":108.899487,"lat":34.368116},{"id":"YNA50448","code":"H-12","area":"hongyuan1","location":"渭水-鸿远1区","ports":4,"lng":108.899444,"lat":34.368103},{"id":"YNA50333","code":"H-13","area":"hongyuan1","location":"渭水-鸿远1区","ports":4,"lng":108.899402,"lat":34.368091},{"id":"YNA35257","code":"H-14","area":"hongyuan1","location":"渭水-鸿远1区","ports":4,"lng":108.899359,"lat":34.368078},{"id":"YNA50109","code":"H-15","area":"hongyuan1","location":"渭水-鸿远1区","ports":4,"lng":108.899316,"lat":34.368066},{"id":"YNA38256","code":"H-16","area":"hongyuan1","location":"渭水-鸿远1区","ports":4,"lng":108.899273,"lat":34.368053},{"id":"XLB03353","code":"Y-01","area":"hongyuan1","location":"渭水-鸿远1区","ports":4,"lng":108.900079,"lat":34.368205},{"id":"XLB03385","code":"Y-02","area":"hongyuan1","location":"渭水-鸿远1区","ports":4,"lng":108.900104,"lat":34.368151},{"id":"XLB03413","code":"Y-03","area":"hongyuan1","location":"渭水-鸿远1区","ports":4,"lng":108.900129,"lat":34.368096},{"id":"XLB03259","code":"Y-04","area":"hongyuan1","location":"渭水-鸿远1区","ports":4,"lng":108.900154,"lat":34.368042},{"id":"XLB03453","code":"Y-05","area":"hongyuan1","location":"渭水-鸿远1区","ports":4,"lng":108.900179,"lat":34.367988},{"id":"XLB03216","code":"Y-06","area":"hongyuan1","location":"渭水-鸿远1区","ports":4,"lng":108.900204,"lat":34.367934},{"id":"XLB03521","code":"Y-07","area":"hongyuan1","location":"渭水-鸿远1区","ports":4,"lng":108.900229,"lat":34.367879},{"id":"XLB03497","code":"Y-08","area":"hongyuan1","location":"渭水-鸿远1区","ports":4,"lng":108.900254,"lat":34.367825},{"id":"XLB04178","code":"M-01","area":"n7b","location":"南院-三区7号楼","ports":4,"lng":108.953361,"lat":34.227975},{"id":"XLB04020","code":"M-02","area":"n7b","location":"南院-三区7号楼","ports":4,"lng":108.953362,"lat":34.228011},{"id":"XLB02925","code":"M-03","area":"n7b","location":"南院-三区7号楼","ports":4,"lng":108.953363,"lat":34.228047},{"id":"XLB03135","code":"M-04","area":"n7b","location":"南院-三区7号楼","ports":4,"lng":108.953363,"lat":34.228084},{"id":"XLB03343","code":"M-05","area":"n7b","location":"南院-三区7号楼","ports":4,"lng":108.953364,"lat":34.22812},{"id":"XLB02932","code":"M-06","area":"n7b","location":"南院-三区7号楼","ports":4,"lng":108.953365,"lat":34.228156},{"id":"XLB03158","code":"M-07","area":"n7b","location":"南院-三区7号楼","ports":4,"lng":108.953366,"lat":34.228192},{"id":"XLB04160","code":"M-08","area":"n7b","location":"南院-三区7号楼","ports":4,"lng":108.953366,"lat":34.228229},{"id":"XLB04111","code":"M-09","area":"n7b","location":"南院-三区7号楼","ports":4,"lng":108.953367,"lat":34.228265},{"id":"XLB04130","code":"M-10","area":"n7b","location":"南院-三区7号楼","ports":4,"lng":108.953368,"lat":34.228301},{"id":"XLB04137","code":"M-11","area":"n7b","location":"南院-三区7号楼","ports":4,"lng":108.953369,"lat":34.228337},{"id":"XLB03787","code":"M-12","area":"n7b","location":"南院-三区7号楼","ports":4,"lng":108.953369,"lat":34.228374},{"id":"XLA31043","code":"M-13","area":"n7b","location":"南院-三区7号楼","ports":4,"lng":108.95337,"lat":34.22841},{"id":"XLA81826","code":"M-14","area":"n7b","location":"南院-三区7号楼","ports":4,"lng":108.953371,"lat":34.228446},{"id":"XLA32296","code":"J-01","area":"n9","location":"南院-9号楼","ports":4,"lng":108.950109,"lat":34.227998},{"id":"XLA32264","code":"J-02","area":"n9","location":"南院-9号楼","ports":4,"lng":108.950109,"lat":34.227943},{"id":"XLB02970","code":"J-03","area":"n9","location":"南院-9号楼","ports":4,"lng":108.950109,"lat":34.227889},{"id":"XLA29895","code":"J-04","area":"n9","location":"南院-9号楼","ports":4,"lng":108.950077,"lat":34.227999},{"id":"XLA32311","code":"J-05","area":"n9","location":"南院-9号楼","ports":4,"lng":108.950073,"lat":34.227947},{"id":"XLA29657","code":"J-06","area":"n9","location":"南院-9号楼","ports":4,"lng":108.950069,"lat":34.227896},{"id":"XLA29754","code":"J-07","area":"n9","location":"南院-9号楼","ports":4,"lng":108.950017,"lat":34.228001},{"id":"XLA29779","code":"J-08","area":"n9","location":"南院-9号楼","ports":4,"lng":108.950017,"lat":34.227949},{"id":"XLA32411","code":"J-09","area":"n9","location":"南院-9号楼","ports":4,"lng":108.950017,"lat":34.227897},{"id":"XLA32443","code":"J-10","area":"n9","location":"南院-9号楼","ports":4,"lng":108.949979,"lat":34.228004},{"id":"XLB04362","code":"J-11","area":"n9","location":"南院-9号楼","ports":4,"lng":108.949979,"lat":34.227952},{"id":"XLA29703","code":"J-12","area":"n9","location":"南院-9号楼","ports":4,"lng":108.949979,"lat":34.2279},{"id":"XLB02993","code":"A1","area":"xza","location":"小寨-学生食堂西北","ports":4,"lng":108.949743,"lat":34.224853},{"id":"XLB03604","code":"A2","area":"xza","location":"小寨-学生食堂西北","ports":4,"lng":108.949686,"lat":34.224853},{"id":"XLB03528","code":"A3","area":"xza","location":"小寨-学生食堂西北","ports":4,"lng":108.949629,"lat":34.224853},{"id":"XLB03599","code":"A4","area":"xza","location":"小寨-学生食堂西北","ports":4,"lng":108.949572,"lat":34.224853},{"id":"XLB04439","code":"A5","area":"xza","location":"小寨-学生食堂西北","ports":4,"lng":108.949515,"lat":34.224853},{"id":"XLB03788","code":"A6","area":"xza","location":"小寨-学生食堂西北","ports":4,"lng":108.949458,"lat":34.224853},{"id":"XLB03936","code":"A7","area":"xza","location":"小寨-学生食堂西北","ports":4,"lng":108.949401,"lat":34.224853},{"id":"XLB03910","code":"A8","area":"xza","location":"小寨-学生食堂西北","ports":4,"lng":108.949344,"lat":34.224853},{"id":"XLB03122","code":"A9","area":"xza","location":"小寨-学生食堂西北","ports":4,"lng":108.949287,"lat":34.224853},{"id":"XLA32637","code":"B1","area":"xzb","location":"小寨-学生食堂北","ports":4,"lng":108.949281,"lat":34.224921},{"id":"XLA32557","code":"B2","area":"xzb","location":"小寨-学生食堂北","ports":4,"lng":108.949386,"lat":34.224921},{"id":"XLA23854","code":"B3","area":"xzb","location":"小寨-学生食堂北","ports":4,"lng":108.94949,"lat":34.224921},{"id":"XLA32261","code":"C1","area":"xzc","location":"小寨-南门北","ports":4,"lng":108.949751,"lat":34.223392},{"id":"XLA29620","code":"C2","area":"xzc","location":"小寨-南门北","ports":4,"lng":108.949751,"lat":34.223337},{"id":"XLA32292","code":"C3","area":"xzc","location":"小寨-南门北","ports":4,"lng":108.949751,"lat":34.223282},{"id":"XLA32357","code":"C4","area":"xzc","location":"小寨-南门北","ports":4,"lng":108.949751,"lat":34.223227},{"id":"XLA32550","code":"C5","area":"xzc","location":"小寨-南门北","ports":4,"lng":108.949751,"lat":34.223172}]},"snap":{"ok":true,"tuning":{"throttle_s":120,"stale_hard_s":1800,"cache_s":60},"areas":[{"key":"chaohui","snapshot":{"at":1797444040,"interval":3600,"free":50,"total":144,"devices":{"XLA29282":{"p":"1110","f":1,"n":4,"t":1797444040},"XLA30300":{"p":"1111","f":0,"n":4,"t":1797444040},"XLA29720":{"p":"1100","f":2,"n":4,"t":1797444040},"XLA23805":{"p":"0111","f":1,"n":4,"t":1797444040},"XLA23789":{"p":"0011","f":2,"n":4,"t":1797444040},"XLA23807":{"p":"1110","f":1,"n":4,"t":1797444040},"XLA29401":{"p":"1001","f":2,"n":4,"t":1797444040},"XLA29452":{"p":"0111","f":1,"n":4,"t":1797444040},"XLA30468":{"p":"1111","f":0,"n":4,"t":1797444040},"XLA29410":{"p":"0110","f":2,"n":4,"t":1797444040},"XLA28826":{"p":"1111","f":0,"n":4,"t":1797444040},"XLA29207":{"p":"1110","f":1,"n":4,"t":1797444040},"XLA28792":{"p":"1000","f":3,"n":4,"t":1797444040},"XLA29463":{"p":"1011","f":1,"n":4,"t":1797444040},"XLA29108":{"p":"1001","f":2,"n":4,"t":1797444040},"XLA29233":{"p":"0110","f":2,"n":4,"t":1797444040},"XLA29269":{"p":"1001","f":2,"n":4,"t":1797444040},"XLA29137":{"p":"0111","f":1,"n":4,"t":1797444040},"XLA28827":{"p":"1011","f":1,"n":4,"t":1797444040},"XLA29316":{"p":"1110","f":1,"n":4,"t":1797444040},"XLA29438":{"p":"1111","f":0,"n":4,"t":1797444040},"XLA28838":{"p":"1011","f":1,"n":4,"t":1797444040},"XLA29388":{"p":"0111","f":1,"n":4,"t":1797444040},"XLA29417":{"p":"1100","f":2,"n":4,"t":1797444040},"XLA29439":{"p":"0010","f":3,"n":4,"t":1797444040},"XLA29004":{"p":"0111","f":1,"n":4,"t":1797444040},"XLA29125":{"p":"1010","f":2,"n":4,"t":1797444040},"XLA29002":{"p":"0110","f":2,"n":4,"t":1797444040},"XLA29287":{"p":"1011","f":1,"n":4,"t":1797444040},"XLA29208":{"p":"0001","f":3,"n":4,"t":1797444040},"XLA28875":{"p":"1110","f":1,"n":4,"t":1797444040},"XLA29402":{"p":"1100","f":2,"n":4,"t":1797444040},"XLA28866":{"p":"0111","f":1,"n":4,"t":1797444040},"XLA29035":{"p":"0111","f":1,"n":4,"t":1797444040},"XLA29277":{"p":"1001","f":2,"n":4,"t":1797444040},"XLA29464":{"p":"1110","f":1,"n":4,"t":1797444040}}}},{"key":"beimen","snapshot":{"at":1797444097,"interval":3600,"free":50,"total":144,"devices":{"XLB03249":{"p":"0111","f":1,"n":4,"t":1797444097},"XLB03277":{"p":"1101","f":1,"n":4,"t":1797444097},"XLB02992":{"p":"0111","f":1,"n":4,"t":1797444097},"XLB03721":{"p":"1011","f":1,"n":4,"t":1797444097},"XLB03595":{"p":"0111","f":1,"n":4,"t":1797444097},"XLB03690":{"p":"0101","f":2,"n":4,"t":1797444097},"XLB04421":{"p":"0111","f":1,"n":4,"t":1797444097},"XLB03596":{"p":"1101","f":1,"n":4,"t":1797444097},"XLB04169":{"p":"1101","f":1,"n":4,"t":1797444097},"XLB03319":{"p":"1111","f":0,"n":4,"t":1797444097},"XLB04471":{"p":"1011","f":1,"n":4,"t":1797444097},"XLB03770":{"p":"1010","f":2,"n":4,"t":1797444097},"XLB03739":{"p":"0011","f":2,"n":4,"t":1797444097},"XLB03270":{"p":"0110","f":2,"n":4,"t":1797444097},"XLB03467":{"p":"0011","f":2,"n":4,"t":1797444097},"XLB03170":{"p":"1110","f":1,"n":4,"t":1797444097},"XLB03169":{"p":"1001","f":2,"n":4,"t":1797444097},"XLB02946":{"p":"1111","f":0,"n":4,"t":1797444097},"XLB03412":{"p":"0100","f":3,"n":4,"t":1797444097},"XLB03335":{"p":"0111","f":1,"n":4,"t":1797444097},"XLB03199":{"p":"1011","f":1,"n":4,"t":1797444097},"XLB03131":{"p":"1001","f":2,"n":4,"t":1797444097},"XLB03899":{"p":"0111","f":1,"n":4,"t":1797444097},"XLB03991":{"p":"1011","f":1,"n":4,"t":1797444097},"XLB03298":{"p":"1001","f":2,"n":4,"t":1797444097},"XLB01363":{"p":"1011","f":1,"n":4,"t":1797444097},"XLB01288":{"p":"0110","f":2,"n":4,"t":1797444097},"XLB01367":{"p":"0101","f":2,"n":4,"t":1797444097},"XLB01228":{"p":"1111","f":0,"n":4,"t":1797444097},"XLB04138":{"p":"0011","f":2,"n":4,"t":1797444097},"XLB03369":{"p":"0111","f":1,"n":4,"t":1797444097},"XLB03403":{"p":"1110","f":1,"n":4,"t":1797444097},"XLB04215":{"p":"0101","f":2,"n":4,"t":1797444097},"XLB03505":{"p":"1011","f":1,"n":4,"t":1797444097},"XLB03062":{"p":"1110","f":1,"n":4,"t":1797444097},"XLB03357":{"p":"0000","f":4,"n":4,"t":1797444097}}}},{"key":"b20","snapshot":{"at":1797444157,"interval":3600,"free":32,"total":96,"devices":{"XLA36125":{"p":"0111","f":1,"n":4,"t":1797444157},"XLA35420":{"p":"1111","f":0,"n":4,"t":1797444157},"XLA31449":{"p":"0101","f":2,"n":4,"t":1797444157},"XLA31931":{"p":"1101","f":1,"n":4,"t":1797444157},"XLA31844":{"p":"0111","f":1,"n":4,"t":1797444157},"XLA31743":{"p":"0111","f":1,"n":4,"t":1797444157},"XLA31746":{"p":"1011","f":1,"n":4,"t":1797444157},"XLA35361":{"p":"1111","f":0,"n":4,"t":1797444157},"XLA31757":{"p":"1011","f":1,"n":4,"t":1797444157},"XLA33369":{"p":"1111","f":0,"n":4,"t":1797444157},"XLA35428":{"p":"0111","f":1,"n":4,"t":1797444157},"XLA36092":{"p":"1111","f":0,"n":4,"t":1797444157},"XLA32017":{"p":"1111","f":0,"n":4,"t":1797444157},"XLA35369":{"p":"1010","f":2,"n":4,"t":1797444157},"XLA36186":{"p":"1100","f":2,"n":4,"t":1797444157},"XLA31748":{"p":"1000","f":3,"n":4,"t":1797444157},"XLA35413":{"p":"1000","f":3,"n":4,"t":1797444157},"XLA32266":{"p":"0111","f":1,"n":4,"t":1797444157},"XLA31759":{"p":"0011","f":2,"n":4,"t":1797444157},"XLA35364":{"p":"1001","f":2,"n":4,"t":1797444157},"XLA35511":{"p":"1010","f":2,"n":4,"t":1797444157},"XLA35363":{"p":"0110","f":2,"n":4,"t":1797444157},"XLA31980":{"p":"1010","f":2,"n":4,"t":1797444157},"XLA35421":{"p":"0110","f":2,"n":4,"t":1797444157}}}},{"key":"wuye","snapshot":{"at":1797444159,"interval":3600,"free":26,"total":48,"devices":{"XLA55127":{"p":"1100","f":2,"n":4,"t":1797444159},"XLA29284":{"p":"1000","f":3,"n":4,"t":1797444159},"XLA28839":{"p":"1100","f":2,"n":4,"t":1797444159},"XLA29461":{"p":"0010","f":3,"n":4,"t":1797444159},"XLB04073":{"p":"1010","f":2,"n":4,"t":1797444159},"XLA29263":{"p":"0000","f":4,"n":4,"t":1797444159},"XLA29408":{"p":"0001","f":3,"n":4,"t":1797444159},"XLA28996":{"p":"1111","f":0,"n":4,"t":1797444159},"XLA29457":{"p":"1000","f":3,"n":4,"t":1797444159},"XLA35412":{"p":"1011","f":1,"n":4,"t":1797444159},"XLA36111":{"p":"1001","f":2,"n":4,"t":1797444159},"XLB04070":{"p":"1011","f":1,"n":4,"t":1797444159}}}},{"key":"zhu","snapshot":{"at":1797444037,"interval":3600,"free":51,"total":104,"devices":{"865777078529432":{"p":"01011101010010000001","f":12,"n":20,"t":1797444037},"866907053459649":{"p":"10001001100001000001","f":14,"n":20,"t":1797444037},"863069059213877":{"p":"00100101101111011110","f":8,"n":20,"t":1797444037},"866907052208807":{"p":"01000010001111101011","f":10,"n":20,"t":1797444037},"860048071208423":{"p":"00","f":2,"n":2,"t":1797444037},"860048071219040":{"p":"01","f":1,"n":2,"t":1797444037},"862289058733268":{"p":"1111111111","f":0,"n":10,"t":1797444037},"862289058759602":{"p":"0001111110","f":4,"n":10,"t":1797444037}}}},{"key":"beiyuan","snapshot":{"at":1797444217,"interval":3600,"free":102,"total":228,"devices":{"XLA69119":{"p":"1001","f":2,"n":4,"t":1797444217},"XLA81876":{"p":"1110","f":1,"n":4,"t":1797444217},"XLA35478":{"p":"1000","f":3,"n":4,"t":1797444217},"XLA83752":{"p":"0000","f":4,"n":4,"t":1797444217},"XLA31765":{"p":"1000","f":3,"n":4,"t":1797444217},"XLA83567":{"p":"1001","f":2,"n":4,"t":1797444217},"XLA83760":{"p":"1000","f":3,"n":4,"t":1797444217},"XLA83833":{"p":"0001","f":3,"n":4,"t":1797444217},"XLA69090":{"p":"1011","f":1,"n":4,"t":1797444217},"XLA83727":{"p":"1001","f":2,"n":4,"t":1797444217},"XLA36112":{"p":"0011","f":2,"n":4,"t":1797444217},"XLA83648":{"p":"1101","f":1,"n":4,"t":1797444217},"XLA83725":{"p":"0111","f":1,"n":4,"t":1797444217},"XLA81873":{"p":"0011","f":2,"n":4,"t":1797444217},"XLA80270":{"p":"1111","f":0,"n":4,"t":1797444217},"XLA69107":{"p":"0101","f":2,"n":4,"t":1797444217},"XLA83560":{"p":"1011","f":1,"n":4,"t":1797444217},"XLA35352":{"p":"1000","f":3,"n":4,"t":1797444217},"XLA35419":{"p":"0110","f":2,"n":4,"t":1797444217},"XLA81871":{"p":"0111","f":1,"n":4,"t":1797444217},"XLA83589":{"p":"1101","f":1,"n":4,"t":1797444217},"XLA83819":{"p":"1000","f":3,"n":4,"t":1797444217},"XLA81837":{"p":"1000","f":3,"n":4,"t":1797444217},"XLA36083":{"p":"1101","f":1,"n":4,"t":1797444217},"XLA83627":{"p":"1100","f":2,"n":4,"t":1797444217},"XLA83557":{"p":"0110","f":2,"n":4,"t":1797444217},"XLA83643":{"p":"1000","f":3,"n":4,"t":1797444217},"XLA35663":{"p":"0101","f":2,"n":4,"t":1797444217},"XLA81866":{"p":"0011","f":2,"n":4,"t":1797444217},"XLA83519":{"p":"1111","f":0,"n":4,"t":1797444217},"XLA81880":{"p":"1111","f":0,"n":4,"t":1797444217},"XLA36095":{"p":"0111","f":1,"n":4,"t":1797444217},"XLA81865":{"p":"1101","f":1,"n":4,"t":1797444217},"XLA36102":{"p":"1111","f":0,"n":4,"t":1797444217},"XLA81845":{"p":"0001","f":3,"n":4,"t":1797444217},"XLA81827":{"p":"1101","f":1,"n":4,"t":1797444217},"XLA81879":{"p":"1110","f":1,"n":4,"t":1797444217},"XLA81825":{"p":"1100","f":2,"n":4,"t":1797444217},"XLA35386":{"p":"1110","f":1,"n":4,"t":1797444217},"XLA35376":{"p":"0110","f":2,"n":4,"t":1797444217},"XLA83642":{"p":"0110","f":2,"n":4,"t":1797444217},"XLA83565":{"p":"0001","f":3,"n":4,"t":1797444217},"XLA83585":{"p":"0011","f":2,"n":4,"t":1797444217},"XLA31825":{"p":"0011","f":2,"n":4,"t":1797444217},"XLA83498":{"p":"1001","f":2,"n":4,"t":1797444217},"XLA81854":{"p":"0000","f":4,"n":4,"t":1797444217},"XLA83457":{"p":"1010","f":2,"n":4,"t":1797444217},"XLA83545":{"p":"0111","f":1,"n":4,"t":1797444217},"XLA81872":{"p":"1111","f":0,"n":4,"t":1797444217},"XLA83538":{"p":"1011","f":1,"n":4,"t":1797444217},"XLA83675":{"p":"1011","f":1,"n":4,"t":1797444217},"XLA80268":{"p":"0010","f":3,"n":4,"t":1797444217},"XLA81877":{"p":"0001","f":3,"n":4,"t":1797444217},"XLA83646":{"p":"0110","f":2,"n":4,"t":1797444217},"XLA31751":{"p":"1111","f":0,"n":4,"t":1797444217},"XLA81843":{"p":"0011","f":2,"n":4,"t":1797444217},"XLA80065":{"p":"0110","f":2,"n":4,"t":1797444217}}}},{"key":"shuiyuan","snapshot":{"at":1797444221,"interval":3600,"free":6,"total":12,"devices":{"XLA29643":{"p":"1010","f":2,"n":4,"t":1797444221},"XLA32300":{"p":"1001","f":2,"n":4,"t":1797444221},"XLA29734":{"p":"0110","f":2,"n":4,"t":1797444221}}}},{"key":"tushuguan","snapshot":{"at":1797444103,"interval":3600,"free":18,"total":32,"devices":{"XLB04443":{"p":"1111","f":0,"n":4,"t":1797444103},"XLB04358":{"p":"1000","f":3,"n":4,"t":1797444103},"XLB04200":{"p":"0011","f":2,"n":4,"t":1797444103},"XLB03660":{"p":"1010","f":2,"n":4,"t":1797444103},"XLB03551":{"p":"0000","f":4,"n":4,"t":1797444103},"XLB03577":{"p":"0110","f":2,"n":4,"t":1797444103},"XLB02955":{"p":"0001","f":3,"n":4,"t":1797444103},"XLB03439":{"p":"0101","f":2,"n":4,"t":1797444103}}}},{"key":"w5","snapshot":{"at":1797444279,"interval":3600,"free":34,"total":48,"devices":{"XLB03069":{"p":"0100","f":3,"n":4,"t":1797444279},"XLB03300":{"p":"0000","f":4,"n":4,"t":1797444279},"XLB03261":{"p":"1000","f":3,"n":4,"t":1797444279},"XLB03149":{"p":"1000","f":3,"n":4,"t":1797444279},"XLB03382":{"p":"1010","f":2,"n":4,"t":1797444279},"XLB02952":{"p":"0010","f":3,"n":4,"t":1797444279},"XLB03089":{"p":"0101","f":2,"n":4,"t":1797444279},"XLB02965":{"p":"0100","f":3,"n":4,"t":1797444279},"XLB03556":{"p":"0000","f":4,"n":4,"t":1797444279},"XLB03421":{"p":"1000","f":3,"n":4,"t":1797444279},"XLB03641":{"p":"1001","f":2,"n":4,"t":1797444279},"XLB04207":{"p":"1001","f":2,"n":4,"t":1797444279}}}},{"key":"park","snapshot":{"at":1797444282,"interval":3600,"free":5,"total":12,"devices":{"XLA32275":{"p":"1011","f":1,"n":4,"t":1797444282},"XLA32372":{"p":"1011","f":1,"n":4,"t":1797444282},"XLA32254":{"p":"0001","f":3,"n":4,"t":1797444282}}}},{"key":"n3se","snapshot":{"at":1797444337,"interval":3600,"free":41,"total":48,"devices":{"XLA35431":{"p":"1000","f":3,"n":4,"t":1797444337},"XLA31760":{"p":"0100","f":3,"n":4,"t":1797444337},"XLA31756":{"p":"1000","f":3,"n":4,"t":1797444337},"XLA31741":{"p":"0000","f":4,"n":4,"t":1797444337},"XLA81836":{"p":"0000","f":4,"n":4,"t":1797444337},"XLA80073":{"p":"1010","f":2,"n":4,"t":1797444337},"XLA31739":{"p":"0000","f":4,"n":4,"t":1797444337},"XLA30618":{"p":"0000","f":4,"n":4,"t":1797444337},"XLA29618":{"p":"0000","f":4,"n":4,"t":1797444337},"XLA32616":{"p":"0001","f":3,"n":4,"t":1797444337},"XLA36110":{"p":"0000","f":4,"n":4,"t":1797444337},"XLA83529":{"p":"0001","f":3,"n":4,"t":1797444337}}}},{"key":"n7","snapshot":{"at":1797444397,"interval":3600,"free":32,"total":36,"devices":{"XLA29751":{"p":"0010","f":3,"n":4,"t":1797444397},"XLA32294":{"p":"0000","f":4,"n":4,"t":1797444397},"XLA29684":{"p":"0000","f":4,"n":4,"t":1797444397},"XLA29686":{"p":"0001","f":3,"n":4,"t":1797444397},"XLA32441":{"p":"0000","f":4,"n":4,"t":1797444397},"XLA29904":{"p":"0000","f":4,"n":4,"t":1797444397},"XLA32396":{"p":"1000","f":3,"n":4,"t":1797444397},"XLA32319":{"p":"0000","f":4,"n":4,"t":1797444397},"XLA29863":{"p":"0100","f":3,"n":4,"t":1797444397}}}},{"key":"n7b","snapshot":{"at":1797444400,"interval":3600,"free":49,"total":56,"devices":{"XLB04178":{"p":"1000","f":3,"n":4,"t":1797444400},"XLB04020":{"p":"0000","f":4,"n":4,"t":1797444400},"XLB02925":{"p":"0000","f":4,"n":4,"t":1797444400},"XLB03135":{"p":"0000","f":4,"n":4,"t":1797444400},"XLB03343":{"p":"0000","f":4,"n":4,"t":1797444400},"XLB02932":{"p":"0000","f":4,"n":4,"t":1797444400},"XLB03158":{"p":"1110","f":1,"n":4,"t":1797444400},"XLB04160":{"p":"0000","f":4,"n":4,"t":1797444400},"XLB04111":{"p":"0000","f":4,"n":4,"t":1797444400},"XLB04130":{"p":"1010","f":2,"n":4,"t":1797444400},"XLB04137":{"p":"0000","f":4,"n":4,"t":1797444400},"XLB03787":{"p":"0000","f":4,"n":4,"t":1797444400},"XLA31043":{"p":"0000","f":4,"n":4,"t":1797444400},"XLA81826":{"p":"1000","f":3,"n":4,"t":1797444400}}}},{"key":"n9","snapshot":{"at":1797444461,"interval":3600,"free":33,"total":48,"devices":{"XLA32296":{"p":"0100","f":3,"n":4,"t":1797444461},"XLA32264":{"p":"1000","f":3,"n":4,"t":1797444461},"XLB02970":{"p":"0001","f":3,"n":4,"t":1797444461},"XLA29895":{"p":"0010","f":3,"n":4,"t":1797444461},"XLA32311":{"p":"0001","f":3,"n":4,"t":1797444461},"XLA29657":{"p":"1001","f":2,"n":4,"t":1797444461},"XLA29754":{"p":"1001","f":2,"n":4,"t":1797444461},"XLA29779":{"p":"0101","f":2,"n":4,"t":1797444461},"XLA32411":{"p":"0001","f":3,"n":4,"t":1797444461},"XLA32443":{"p":"0000","f":4,"n":4,"t":1797444461},"XLB04362":{"p":"0001","f":3,"n":4,"t":1797444461},"XLA29703":{"p":"0011","f":2,"n":4,"t":1797444461}}}},{"key":"ndoor","snapshot":{"at":1797444402,"interval":3600,"free":20,"total":32,"devices":{"XLB03114":{"p":"0001","f":3,"n":4,"t":1797444402},"XLB03048":{"p":"0111","f":1,"n":4,"t":1797444402},"XLB00031":{"p":"0000","f":4,"n":4,"t":1797444402},"XLB03142":{"p":"0010","f":3,"n":4,"t":1797444402},"XLB03102":{"p":"0111","f":1,"n":4,"t":1797444402},"XLB01380":{"p":"0011","f":2,"n":4,"t":1797444402},"XLB01394":{"p":"0000","f":4,"n":4,"t":1797444402},"XLB01194":{"p":"0011","f":2,"n":4,"t":1797444402}}}},{"key":"gonglunan","snapshot":{"at":1797444457,"interval":3600,"free":50,"total":96,"devices":{"XLB03118":{"p":"1001","f":2,"n":4,"t":1797444457},"XLB04444":{"p":"1111","f":0,"n":4,"t":1797444457},"XLB03656":{"p":"0101","f":2,"n":4,"t":1797444457},"XLB03990":{"p":"0010","f":3,"n":4,"t":1797444457},"YNA46853":{"p":"1001","f":2,"n":4,"t":1797444457},"YNA50537":{"p":"0111","f":1,"n":4,"t":1797444457},"YNA50399":{"p":"1101","f":1,"n":4,"t":1797444457},"YNA50383":{"p":"0001","f":3,"n":4,"t":1797444457},"YNA46861":{"p":"1110","f":1,"n":4,"t":1797444457},"YNA50431":{"p":"1001","f":2,"n":4,"t":1797444457},"YNA39555":{"p":"1111","f":0,"n":4,"t":1797444457},"YNA44751":{"p":"1010","f":2,"n":4,"t":1797444457},"YNA50694":{"p":"1000","f":3,"n":4,"t":1797444457},"YNA50395":{"p":"0000","f":4,"n":4,"t":1797444457},"YNA46794":{"p":"0100","f":3,"n":4,"t":1797444457},"YNA50566":{"p":"0011","f":2,"n":4,"t":1797444457},"YNA50561":{"p":"0110","f":2,"n":4,"t":1797444457},"YNA50518":{"p":"1000","f":3,"n":4,"t":1797444457},"YNA50198":{"p":"1110","f":1,"n":4,"t":1797444457},"YNA50462":{"p":"0101","f":2,"n":4,"t":1797444457},"YNA50493":{"p":"1100","f":2,"n":4,"t":1797444457},"YNA50587":{"p":"0000","f":4,"n":4,"t":1797444457},"YNA50113":{"p":"0010","f":3,"n":4,"t":1797444457},"YNA35895":{"p":"0110","f":2,"n":4,"t":1797444457}}}},{"key":"hongyuan1","snapshot":{"at":1797444339,"interval":3600,"free":41,"total":96,"devices":{"XLB03144":{"p":"1011","f":1,"n":4,"t":1797444339},"YNA50257":{"p":"0101","f":2,"n":4,"t":1797444339},"YNA50586":{"p":"1110","f":1,"n":4,"t":1797444339},"YNA50386":{"p":"1000","f":3,"n":4,"t":1797444339},"YNA50274":{"p":"1011","f":1,"n":4,"t":1797444339},"YNA46832":{"p":"0111","f":1,"n":4,"t":1797444339},"YNA50470":{"p":"1100","f":2,"n":4,"t":1797444339},"YNA39556":{"p":"0111","f":1,"n":4,"t":1797444339},"YNA50121":{"p":"1011","f":1,"n":4,"t":1797444339},"YNA50183":{"p":"1101","f":1,"n":4,"t":1797444339},"YNA50468":{"p":"0101","f":2,"n":4,"t":1797444339},"YNA50448":{"p":"1001","f":2,"n":4,"t":1797444339},"YNA50333":{"p":"0111","f":1,"n":4,"t":1797444339},"YNA35257":{"p":"1010","f":2,"n":4,"t":1797444339},"YNA50109":{"p":"0011","f":2,"n":4,"t":1797444339},"YNA38256":{"p":"0101","f":2,"n":4,"t":1797444339},"XLB03353":{"p":"0111","f":1,"n":4,"t":1797444339},"XLB03385":{"p":"0111","f":1,"n":4,"t":1797444339},"XLB03413":{"p":"0011","f":2,"n":4,"t":1797444339},"XLB03259":{"p":"0010","f":3,"n":4,"t":1797444339},"XLB03453":{"p":"1001","f":2,"n":4,"t":1797444339},"XLB03216":{"p":"0101","f":2,"n":4,"t":1797444339},"XLB03521":{"p":"1101","f":1,"n":4,"t":1797444339},"XLB03497":{"p":"0000","f":4,"n":4,"t":1797444339}}}},{"key":"xzb","snapshot":{"at":1797444341,"interval":3600,"free":6,"total":12,"devices":{"XLA32637":{"p":"0011","f":2,"n":4,"t":1797444341},"XLA32557":{"p":"0111","f":1,"n":4,"t":1797444341},"XLA23854":{"p":"0010","f":3,"n":4,"t":1797444341}}}},{"key":"xza","snapshot":{"at":1797444160,"interval":3600,"free":13,"total":36,"devices":{"XLB02993":{"p":"0110","f":2,"n":4,"t":1797444160},"XLB03604":{"p":"1110","f":1,"n":4,"t":1797444160},"XLB03528":{"p":"0010","f":3,"n":4,"t":1797444160},"XLB03599":{"p":"0111","f":1,"n":4,"t":1797444160},"XLB04439":{"p":"1111","f":0,"n":4,"t":1797444160},"XLB03788":{"p":"0010","f":3,"n":4,"t":1797444160},"XLB03936":{"p":"1101","f":1,"n":4,"t":1797444160},"XLB03910":{"p":"1111","f":0,"n":4,"t":1797444160},"XLB03122":{"p":"0110","f":2,"n":4,"t":1797444160}}}},{"key":"xzc","snapshot":{"at":1797444463,"interval":3600,"free":9,"total":20,"devices":{"XLA32261":{"p":"1100","f":2,"n":4,"t":1797444463},"XLA29620":{"p":"0010","f":3,"n":4,"t":1797444463},"XLA32292":{"p":"0100","f":3,"n":4,"t":1797444463},"XLA32357":{"p":"1111","f":0,"n":4,"t":1797444463},"XLA32550":{"p":"1101","f":1,"n":4,"t":1797444463}}}}]}};
+
+var state = {
+  view: "all",
+  devices: [],          // merged catalog + snapshot
+  areas: [],
+  areaSnap: {},         // key -> {at, interval, free, total}
+  tuning: { stale_hard_s: 1800, cache_s: 60 },
+  query: "", campus: "all", area: "all", onlyFree: false, sort: "default",
+  mapCampus: "渭水", expandedArea: null,
+  live: false, viaProxy: false, lastFetchAt: 0, catalogAt: 0, fetching: false,
+  detailId: null
+};
+var favorites = loadFavs();
+
+function loadFavs() {
+  try {
+    var raw = localStorage.getItem(FAV_KEY);
+    if (raw === null) return new Set(["XLA29388"]); // 默认收藏 TY-23
+    var arr = JSON.parse(raw);
+    return new Set(Array.isArray(arr) ? arr.filter(function (x) { return typeof x === "string"; }) : []);
+  } catch (e) { return new Set(["XLA29388"]); }
+}
+function saveFavs() {
+  try { localStorage.setItem(FAV_KEY, JSON.stringify(Array.from(favorites))); } catch (e) {}
+}
+function $(s, r) { return (r || document).querySelector(s); }
+function $$(s, r) { return Array.from((r || document).querySelectorAll(s)); }
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+  });
+}
+function campusOf(location) {
+  var head = String(location || "").split("-")[0];
+  return CAMPUSES.indexOf(head) >= 0 ? head : head;
+}
+var clockFmt = null;
+try {
+  clockFmt = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+} catch (e) { clockFmt = null; }
+function fmtClock(sec) {
+  if (!sec) return "—";
+  var d = new Date(sec * 1000);
+  if (clockFmt) return clockFmt.format(d).replace(/^24:/, "00:");
+  function p(n) { return String(n).padStart(2, "0"); }
+  return p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+}
+function fmtAge(sec) {
+  if (sec == null || !isFinite(sec)) return "未知";
+  sec = Math.max(0, Math.round(sec));
+  if (sec < 60) return sec + " 秒前";
+  if (sec < 3600) return Math.floor(sec / 60) + " 分钟前";
+  var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+  return h + " 小时" + (m ? " " + m + " 分钟" : "") + "前";
+}
+function nowSec() { return Date.now() / 1000; }
+function isStale(d) { return !!d.t && (nowSec() - d.t) > (state.tuning.stale_hard_s || 1800); }
+function kindOf(d) {
+  if (d.f == null) return "unknown";
+  return d.f > 0 ? "free" : "full";
+}
+var toastTimer = 0;
+function toast(msg) {
+  var el = $("#toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { el.classList.remove("show"); }, 3200);
+}
+
+/* ---------------- data ---------------- */
+function applyData(catalog, snap) {
+  var snapDevices = {};
+  var areaSnap = {};
+  (snap.areas || []).forEach(function (a) {
+    var s = a.snapshot || {};
+    areaSnap[a.key] = { at: s.at || 0, interval: s.interval || 0, free: s.free, total: s.total };
+    var devs = s.devices || {};
+    Object.keys(devs).forEach(function (id) { snapDevices[id] = devs[id]; });
+  });
+  state.areaSnap = areaSnap;
+  if (snap.tuning) state.tuning = snap.tuning;
+  state.areas = (catalog.areas || []).map(function (a) {
+    return { key: a.key, name: a.name, location: a.location, count: a.count, anchor: a.anchor, campus: campusOf(a.location) };
+  });
+  state.devices = (catalog.devices || []).map(function (d, i) {
+    var s = snapDevices[d.id] || null;
+    return {
+      id: d.id, code: d.code, area: d.area, location: d.location,
+      campus: campusOf(d.location), ports: d.ports || 4,
+      lng: d.lng, lat: d.lat, seq: i + 1,
+      p: s ? s.p : null,
+      f: s && typeof s.f === "number" ? s.f : null,
+      n: s && typeof s.n === "number" ? s.n : (d.ports || 4),
+      t: s && s.t ? s.t : 0
+    };
+  });
+}
+function fetchJSON(url, timeoutMs) {
+  var ctrl = ("AbortController" in window) ? new AbortController() : null;
+  var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, timeoutMs) : 0;
+  return fetch(url, { signal: ctrl ? ctrl.signal : undefined, headers: { "Accept": "application/json" } })
+    .then(function (r) {
+      clearTimeout(timer);
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    })
+    .catch(function (e) { clearTimeout(timer); throw e; });
+}
+function normalizeSnap(j) {
+  if (j && typeof j.contents === "string") { try { j = JSON.parse(j.contents); } catch (e) { return null; } }
+  return (j && j.ok && Array.isArray(j.areas)) ? j : null;
+}
+function fetchSnap() {
+  /* 直连优先；快照接口未下发跨域头时浏览器会拦截，再并行经公开只读转发读取同一份数据，任一成功即可 */
+  return fetchJSON(SNAP_URL, 9000).then(function (j) {
+    var n = normalizeSnap(j);
+    if (!n) throw new Error("bad snap");
+    return { json: n, viaProxy: false };
+  }).catch(function () {
+    var bust = SNAP_URL + "&_=" + Date.now();
+    var urls = [
+      "https://api.allorigins.win/raw?url=" + encodeURIComponent(bust),
+      "https://api.codetabs.com/v1/proxy?quest=" + encodeURIComponent(bust),
+      "https://r.jina.ai/" + SNAP_URL
+    ];
+    return new Promise(function (resolve, reject) {
+      var pending = urls.length, done = false;
+      urls.forEach(function (u) {
+        fetchJSON(u, 14000).then(function (j) {
+          var n = normalizeSnap(j);
+          if (!n) throw new Error("bad snap");
+          if (!done) { done = true; resolve({ json: n, viaProxy: true }); }
+        }).catch(function () {
+          pending--;
+          if (pending === 0 && !done) reject(new Error("all proxies failed"));
+        });
+      });
+    });
+  });
+}
+var lastCatalog = null;
+function loadData(manual) {
+  if (state.fetching) return Promise.resolve();
+  if (manual && state.live && Date.now() - state.lastFetchAt < 60000) {
+    toast("60 秒内刚刷新过，已复用缓存数据");
+    return Promise.resolve();
+  }
+  state.fetching = true;
+  setRefreshing(true);
+  var needCatalog = !lastCatalog || (Date.now() - state.catalogAt > 300000);
+  var catalogP = needCatalog
+    ? fetchJSON(CATALOG_URL, 12000).then(function (c) {
+        if (c && Array.isArray(c.devices) && c.devices.length) { lastCatalog = c; state.catalogAt = Date.now(); }
+      }).catch(function () { /* 目录失败保留现有目录 */ })
+    : Promise.resolve();
+  return Promise.all([catalogP, fetchSnap().catch(function (e) { return { error: e }; })])
+    .then(function (res) {
+      var snapRes = res[1];
+      if (snapRes && snapRes.json && snapRes.json.ok && Array.isArray(snapRes.json.areas)) {
+        applyData(lastCatalog || FALLBACK.catalog, snapRes.json);
+        state.live = true;
+        state.viaProxy = !!snapRes.viaProxy;
+        state.lastFetchAt = Date.now();
+        hideAlert();
+        renderAll();
+        if (manual) toast("已更新 · 最近采样 " + fmtClock(newestT()));
+      } else {
+        showAlert();
+        renderStats();
+        if (manual) toast("刷新失败，已保留上次数据");
+      }
+    })
+    .catch(function () { showAlert(); renderStats(); })
+    .then(function () { state.fetching = false; setRefreshing(false); });
+}
+function setRefreshing(on) {
+  var btn = $("#refreshBtn");
+  btn.disabled = on;
+  $("#refreshLbl").textContent = on ? "刷新中…" : "刷新状态";
+  $("#refreshIco").classList.toggle("spin", on);
+}
+function newestT() {
+  var m = 0;
+  state.devices.forEach(function (d) { if (d.t > m) m = d.t; });
+  return m;
+}
+function oldestT() {
+  var m = Infinity;
+  state.devices.forEach(function (d) { if (d.t && d.t < m) m = d.t; });
+  return m === Infinity ? 0 : m;
+}
+function showAlert() {
+  var el = $("#alertBar");
+  var t = newestT();
+  el.innerHTML = "⚠️ 自动更新失败（网络或跨域受限），已保留上次数据" +
+    (t ? "，最近采样 " + fmtClock(t) + "（" + fmtAge(nowSec() - t) + "）" : "") +
+    "。状态不会被猜测为空闲，请稍后重试。" +
+    '<button class="btn" type="button" id="alertRetry">重试</button>';
+  el.classList.add("show");
+  var r = $("#alertRetry");
+  if (r) r.addEventListener("click", function () { loadData(true); });
+}
+function hideAlert() { $("#alertBar").classList.remove("show"); }
+
+/* ---------------- rendering ---------------- */
+var PILE_SVG = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="12" height="18" rx="2"/><path d="M12.8 6.2 9.9 11h2.1l-1 4.2 3.3-5.2h-2.1z" fill="currentColor" stroke="none"/><path d="M17 8h2.2a1.8 1.8 0 0 1 1.8 1.8V17"/><path d="M8.5 18.5h5"/></svg>';
+var STAR_SVG = '<svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9z"/></svg>';
+
+function renderStats() {
+  var total = state.devices.length;
+  var free = 0, ports = 0, known = 0;
+  state.devices.forEach(function (d) {
+    if (d.f != null) { free += d.f; ports += d.n || d.ports || 0; known++; }
+  });
+  var nt = newestT(), ot = oldestT();
+  var staleHard = state.tuning.stale_hard_s || 1800;
+  var oldestAge = ot ? nowSec() - ot : null;
+  var stale = oldestAge != null && oldestAge > staleHard;
+  $("#stats").innerHTML =
+    '<div class="stat"><div class="num">' + total + ' <span class="unit">台</span></div><div class="lbl">全校充电桩 · ' + state.areas.length + ' 个分区</div></div>' +
+    '<div class="stat free"><div class="num">' + free + ' <span class="unit">/ ' + ports + ' 口</span></div><div class="lbl">当前空闲插口</div></div>' +
+    '<div class="stat' + (stale ? " stale" : "") + '"><div class="num">' + fmtClock(nt) + '</div><div class="lbl">最近采样 · <span class="js-age" data-t="' + nt + '">' + fmtAge(nowSec() - nt) + '</span></div></div>' +
+    '<div class="stat' + (stale ? " stale" : "") + '"><div class="num">' + (ot ? fmtAge(oldestAge).replace("前", "") : "—") + '</div><div class="lbl">最早分区数据年龄' + (stale ? "（已超 " + Math.round(staleHard / 60) + " 分钟）" : "") + '</div></div>';
+  var dotCls = !state.live ? "dot-live old" : (stale ? "dot-live old" : "dot-live");
+  var src = state.live
+    ? (state.viaProxy ? "已连接公开快照（经只读转发）" : "已连接公开快照")
+    : "正在连接公开快照，先显示内置快照";
+  $("#statusLine").innerHTML =
+    '<span class="' + dotCls + '"></span><span>' + src + " · 每 5 分钟自动刷新" +
+    (state.lastFetchAt ? " · 上次拉取 " + fmtClock(state.lastFetchAt / 1000) : "") +
+    (known < total ? " · " + (total - known) + " 台暂无采样（显示未知）" : "") +
+    (stale ? " · 部分分区数据较旧，相关卡片已标灰" : "") +
+    " · 快照非秒级实时，实际以现场 / 小程序为准</span>";
+}
+function portSquares(d) {
+  var n = d.n || d.ports || 4;
+  var html = '<div class="ports' + (n > 8 ? " many" : "") + '" aria-label="逐口状态">';
+  for (var i = 0; i < n; i++) {
+    var ch = d.p ? d.p[i] : null;
+    var cls = ch === "0" ? "free" : ch === "1" ? "used" : "unknown";
+    var label = ch === "0" ? "空闲" : ch === "1" ? "非空闲" : "未知";
+    html += '<span class="port ' + cls + '" title="' + (i + 1) + ' 号口 · ' + label + '">' + (n > 8 ? "" : (i + 1)) + "</span>";
+  }
+  return html + "</div>";
+}
+function pillHTML(d) {
+  var kind = kindOf(d);
+  if (kind === "unknown") return '<span class="pill unknown">状态未知</span>';
+  if (kind === "free") return '<span class="pill free">空闲 ' + d.f + "/" + d.n + "</span>";
+  return '<span class="pill full">无空位 0/' + d.n + "</span>";
+}
+function cardHTML(d) {
+  var kind = kindOf(d);
+  var fav = favorites.has(d.id);
+  var stale = isStale(d);
+  return '<article class="card kind-' + kind + (fav ? " fav" : "") + (stale ? " stale" : "") + '" tabindex="0" role="button" data-card="' + esc(d.id) + '" data-t="' + d.t + '" aria-label="' + esc(d.code + " " + d.location) + '">' +
+    '<div class="card-head"><span class="pile-ico">' + PILE_SVG + '</span><span class="seq">' + String(d.seq).padStart(2, "0") + "</span></div>" +
+    '<button class="star-btn' + (fav ? " on" : "") + '" type="button" data-fav="' + esc(d.id) + '" aria-label="' + (fav ? "移出我的桩" : "加入我的桩") + '" aria-pressed="' + fav + '">' + STAR_SVG + "</button>" +
+    '<div class="code">' + esc(d.code) + "</div>" +
+    '<div class="dev-id">' + esc(d.id) + "</div>" +
+    '<div class="loc">' + esc(d.location) + "</div>" +
+    portSquares(d) +
+    '<div class="card-foot">' + pillHTML(d) + (stale ? '<span class="old-tag">数据较旧</span>' : "") + "</div>" +
+    "</article>";
+}
+function matchesQuery(d) {
+  if (!state.query) return true;
+  var q = state.query.toLowerCase().replace(/\s+/g, "");
+  var hay = (d.id + d.code + d.code.replace("-", "") + d.location + (CAMPUS_LABEL[d.campus] || "")).toLowerCase().replace(/\s+/g, "");
+  return hay.indexOf(q) >= 0;
+}
+function sortDevices(list) {
+  var arr = list.slice();
+  if (state.sort === "free-desc") arr.sort(function (a, b) { return (b.f == null ? -1 : b.f) - (a.f == null ? -1 : a.f) || a.seq - b.seq; });
+  else if (state.sort === "free-asc") arr.sort(function (a, b) { return (a.f == null ? 999 : a.f) - (b.f == null ? 999 : b.f) || a.seq - b.seq; });
+  else if (state.sort === "code") arr.sort(function (a, b) { return a.code.localeCompare(b.code, "zh") || a.seq - b.seq; });
+  else arr.sort(function (a, b) { return a.seq - b.seq; });
+  return arr;
+}
+function filteredAll() {
+  return sortDevices(state.devices.filter(function (d) {
+    if (state.campus !== "all" && d.campus !== state.campus) return false;
+    if (state.area !== "all" && d.area !== state.area) return false;
+    if (state.onlyFree && !(d.f > 0)) return false;
+    return matchesQuery(d);
+  }));
+}
+function renderGrids() {
+  var list = filteredAll();
+  $("#grid").innerHTML = list.map(cardHTML).join("");
+  $("#gridEmpty").hidden = list.length > 0;
+  var freePorts = 0;
+  list.forEach(function (d) { if (d.f) freePorts += d.f; });
+  $("#resultCount").textContent = "共 " + list.length + " 台 · 空闲 " + freePorts + " 口";
+  var mine = sortDevices(state.devices.filter(function (d) {
+    if (!favorites.has(d.id)) return false;
+    if (state.onlyFree && !(d.f > 0)) return false;
+    return matchesQuery(d);
+  }));
+  $("#mineGrid").innerHTML = mine.map(cardHTML).join("");
+  $("#mineEmpty").hidden = mine.length > 0;
+}
+function renderFilterControls() {
+  var chips = [{ v: "all", label: "全部校区" }].concat(CAMPUSES.map(function (c) { return { v: c, label: CAMPUS_LABEL[c] }; }));
+  $("#campusChips").innerHTML = chips.map(function (c) {
+    return '<button class="chip" type="button" data-campus="' + c.v + '" aria-pressed="' + (state.campus === c.v) + '">' + c.label + "</button>";
+  }).join("");
+  var sel = $("#areaSelect");
+  var areas = state.areas.filter(function (a) { return state.campus === "all" || a.campus === state.campus; });
+  if (state.area !== "all" && !areas.some(function (a) { return a.key === state.area; })) state.area = "all";
+  sel.innerHTML = '<option value="all">全部分区</option>' + areas.map(function (a) {
+    var label = state.campus === "all" ? a.location : a.name;
+    return '<option value="' + esc(a.key) + '"' + (state.area === a.key ? " selected" : "") + ">" + esc(label) + "（" + a.count + " 台）</option>";
+  }).join("");
+  $("#mapCampusChips").innerHTML = CAMPUSES.map(function (c) {
+    return '<button class="chip" type="button" data-map-campus="' + c + '" aria-pressed="' + (state.mapCampus === c) + '">' + CAMPUS_LABEL[c] + "</button>";
+  }).join("");
+  ["#onlyFreeBtn", "#mapOnlyFreeBtn"].forEach(function (s) {
+    var b = $(s); if (b) b.setAttribute("aria-pressed", String(state.onlyFree));
+  });
+}
+function areaAgg(key) {
+  var free = 0, total = 0, known = 0, piles = 0, newest = 0;
+  state.devices.forEach(function (d) {
+    if (d.area !== key) return;
+    piles++; total += d.n || d.ports || 0;
+    if (d.f != null) { free += d.f; known++; }
+    if (d.t > newest) newest = d.t;
+  });
+  return { free: free, total: total, known: known, piles: piles, newest: newest };
+}
+function renderAreaList() {
+  $("#areaList").innerHTML = state.areas.map(function (a) {
+    var g = areaAgg(a.key);
+    return '<button class="area-item" type="button" data-area-item="' + esc(a.key) + '">' +
+      '<div class="a-name">' + esc(a.location) + "</div>" +
+      '<div class="a-meta">' + g.piles + ' 台桩 · 空闲 <span class="a-free">' + g.free + "</span>/" + g.total + " 口" +
+      (g.newest ? "<br />采样 " + fmtClock(g.newest) + "（" + fmtAge(nowSec() - g.newest) + "）" : "<br />暂无采样") +
+      "</div></button>";
+  }).join("");
+}
+function renderAll() {
+  renderStats();
+  renderFilterControls();
+  renderGrids();
+  renderAreaList();
+  if (mapState.map) renderMapMarkers();
+  if (state.detailId) fillModal(state.detailId);
+}
+
+/* ---------------- detail modal ---------------- */
+function deviceById(id) { return state.devices.find(function (d) { return d.id === id; }); }
+function openDetail(id) {
+  state.detailId = id;
+  fillModal(id);
+  $("#overlay").classList.add("show");
+  var c = $(".modal-close"); if (c) c.focus();
+}
+function closeDetail() {
+  state.detailId = null;
+  $("#overlay").classList.remove("show");
+}
+function fillModal(id) {
+  var d = deviceById(id);
+  if (!d) return;
+  var kind = kindOf(d);
+  var fav = favorites.has(d.id);
+  var stale = isStale(d);
+  var n = d.n || d.ports || 4;
+  var ports = "";
+  for (var i = 0; i < n; i++) {
+    var ch = d.p ? d.p[i] : null;
+    var cls = ch === "0" ? "free" : ch === "1" ? "used" : "unknown";
+    var label = ch === "0" ? "空闲" : ch === "1" ? "非空闲" : "未知";
+    ports += '<div class="dport ' + cls + '"><span class="n">' + (i + 1) + " 号口</span>" + label + "</div>";
+  }
+  $("#modalBox").innerHTML =
+    '<div class="modal-head"><span class="pile-ico" style="background:' +
+      (kind === "free" ? "var(--free-bg);color:var(--free)" : kind === "full" ? "var(--full-bg);color:var(--full)" : "var(--unknown-bg);color:var(--unknown)") + '">' + PILE_SVG + "</span>" +
+    '<div><h2 id="modalTitle">' + esc(d.code) + " 号桩</h2>" +
+    '<div class="sub">' + esc(d.location) + " · " + esc(CAMPUS_LABEL[d.campus] || d.campus) + "<br />设备编号 " + esc(d.id) + "</div></div>" +
+    '<button class="modal-close" type="button" data-close aria-label="关闭">✕</button></div>' +
+    '<div style="margin-top:14px">' + pillHTML(d) + (stale ? ' <span class="old-tag">数据较旧</span>' : "") + "</div>" +
+    '<div class="detail-ports' + (n > 8 ? " many" : "") + '">' + ports + "</div>" +
+    '<dl class="kv">' +
+    "<dt>采样时间</dt><dd>" + (d.t ? fmtClock(d.t) + "（" + fmtAge(nowSec() - d.t) + "）" : "暂无采样") + "</dd>" +
+    "<dt>所属分区</dt><dd>" + esc(d.location) + "</dd>" +
+    "<dt>插口总数</dt><dd>" + n + " 口</dd>" +
+    "</dl>" +
+    '<div class="modal-actions">' +
+    '<button class="btn ' + (fav ? "" : "primary") + '" type="button" data-fav="' + esc(d.id) + '">' + (fav ? "移出我的桩" : "加入我的桩") + "</button>" +
+    '<button class="btn" type="button" data-map-focus="' + esc(d.id) + '">在地图查看</button>' +
+    "</div>" +
+    '<p class="fine">状态来自公开快照采样，非秒级实时；「非空闲」包含占用、异常与离线。实际可用状态以现场 / 小程序为准。</p>';
+}
+function toggleFav(id) {
+  var d = deviceById(id);
+  if (favorites.has(id)) { favorites.delete(id); toast("已移出我的桩" + (d ? " · " + d.code : "")); }
+  else { favorites.add(id); toast("已加入我的桩" + (d ? " · " + d.code : "")); }
+  saveFavs();
+  renderGrids();
+  if (mapState.map) renderMapMarkers();
+  if (state.detailId) fillModal(state.detailId);
+}
+
+/* ---------------- map ---------------- */
+/* catalog 坐标为 GCJ-02，底图为 WGS84，必须逆变换，否则偏移 400~600 米 */
+function transformLat(x, y) {
+  var ret = -100 + 2 * x + 3 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x));
+  ret += (20 * Math.sin(6 * x * Math.PI) + 20 * Math.sin(2 * x * Math.PI)) * 2 / 3;
+  ret += (20 * Math.sin(y * Math.PI) + 40 * Math.sin(y / 3 * Math.PI)) * 2 / 3;
+  ret += (160 * Math.sin(y / 12 * Math.PI) + 320 * Math.sin(y * Math.PI / 30)) * 2 / 3;
+  return ret;
+}
+function transformLng(x, y) {
+  var ret = 300 + x + 2 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x));
+  ret += (20 * Math.sin(6 * x * Math.PI) + 20 * Math.sin(2 * x * Math.PI)) * 2 / 3;
+  ret += (20 * Math.sin(x * Math.PI) + 40 * Math.sin(x / 3 * Math.PI)) * 2 / 3;
+  ret += (150 * Math.sin(x / 12 * Math.PI) + 300 * Math.sin(x / 30 * Math.PI)) * 2 / 3;
+  return ret;
+}
+function wgs2gcj(lng, lat) {
+  var a = 6378245.0, ee = 0.00669342162296594323;
+  var dLat = transformLat(lng - 105, lat - 35);
+  var dLng = transformLng(lng - 105, lat - 35);
+  var radLat = lat / 180 * Math.PI;
+  var magic = Math.sin(radLat);
+  magic = 1 - ee * magic * magic;
+  var sqrtMagic = Math.sqrt(magic);
+  dLat = (dLat * 180) / ((a * (1 - ee)) / (magic * sqrtMagic) * Math.PI);
+  dLng = (dLng * 180) / (a / sqrtMagic * Math.cos(radLat) * Math.PI);
+  return [lng + dLng, lat + dLat];
+}
+function gcj2wgs(lng, lat) {
+  var wLng = lng, wLat = lat;
+  for (var i = 0; i < 4; i++) {
+    var g = wgs2gcj(wLng, wLat);
+    wLng += lng - g[0];
+    wLat += lat - g[1];
+  }
+  return [wLat, wLng]; // Leaflet [lat, lng]
+}
+var mapState = { map: null, layer: null, meMarker: null, tilesOk: 0, tilesErr: 0, failed: false, pendingFocus: null };
+function campusCenter(campus) {
+  var pts = state.areas.filter(function (a) { return a.campus === campus && a.anchor; });
+  if (!pts.length) return [34.374, 108.902];
+  var lng = 0, lat = 0;
+  pts.forEach(function (a) { lng += a.anchor[0]; lat += a.anchor[1]; });
+  return gcj2wgs(lng / pts.length, lat / pts.length);
+}
+function initMap() {
+  if (mapState.map) { setTimeout(function () { mapState.map.invalidateSize(); }, 60); return; }
+  if (typeof L === "undefined") { mapFailed(); return; }
+  try {
+    var map = L.map("map", { zoomControl: true, attributionControl: true });
+    mapState.map = map;
+    map.setView(campusCenter(state.mapCampus), state.mapCampus === "渭水" ? 15 : 16);
+    var tiles = L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
+      subdomains: "abcd", maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>'
+    });
+    tiles.on("tileload", function () { mapState.tilesOk++; });
+    tiles.on("tileerror", function () {
+      mapState.tilesErr++;
+      if (mapState.tilesErr >= 8 && mapState.tilesOk === 0) mapFailed();
+    });
+    tiles.addTo(map);
+    mapState.layer = L.layerGroup().addTo(map);
+    renderMapMarkers();
+    setTimeout(function () { map.invalidateSize(); }, 60);
+    if (mapState.pendingFocus) { var id = mapState.pendingFocus; mapState.pendingFocus = null; focusDevice(id); }
+  } catch (e) { mapFailed(); }
+}
+function mapFailed() {
+  if (mapState.failed) return;
+  mapState.failed = true;
+  $("#map").hidden = true;
+  $("#mapFallback").classList.add("show");
+  renderAreaList();
+}
+function renderMapMarkers() {
+  var map = mapState.map;
+  if (!map || !mapState.layer) return;
+  mapState.layer.clearLayers();
+  $("#mapBackBtn").hidden = !state.expandedArea;
+  state.areas.filter(function (a) { return a.campus === state.mapCampus; }).forEach(function (a) {
+    if (!a.anchor) return;
+    var g = areaAgg(a.key);
+    var cls = g.known === 0 ? "unknown" : g.free > 0 ? "" : "full";
+    var icon = L.divIcon({
+      className: "", iconSize: [0, 0],
+      html: '<div class="area-bubble ' + cls + (state.expandedArea === a.key ? " expanded" : "") + '"><b>' + g.free + '</b><span>' + esc(a.name) + " · 空闲口</span></div>"
+    });
+    L.marker(gcj2wgs(a.anchor[0], a.anchor[1]), { icon: icon, title: a.location })
+      .on("click", function () { expandArea(a.key, true); })
+      .addTo(mapState.layer);
+  });
+  if (state.expandedArea) {
+    state.devices.filter(function (d) {
+      return d.area === state.expandedArea && d.lng && d.lat &&
+        (!state.onlyFree || d.f > 0) && matchesQuery(d);
+    }).forEach(function (d) {
+      var kind = kindOf(d);
+      var icon = L.divIcon({
+        className: "", iconSize: [0, 0],
+        html: '<div class="dev-dot ' + kind + (favorites.has(d.id) ? " fav" : "") + (isStale(d) ? " stale" : "") + '">' + (d.f == null ? "?" : d.f) + "</div>"
+      });
+      var fav = favorites.has(d.id);
+      var popup =
+        '<div class="pop-code">' + esc(d.code) + " 号桩</div>" +
+        '<div class="pop-meta">' + esc(d.location) + " · " + esc(d.id) + "</div>" +
+        '<div class="pop-ports">' + portSquares(d) + "</div>" +
+        pillHTML(d) +
+        '<div class="pop-meta" style="margin-top:6px">采样 ' + (d.t ? fmtClock(d.t) + "（" + fmtAge(nowSec() - d.t) + "）" : "暂无") + "</div>" +
+        '<div class="pop-actions"><button class="btn ' + (fav ? "" : "primary") + '" type="button" data-fav="' + esc(d.id) + '">' + (fav ? "移出我的桩" : "加入我的桩") + "</button>" +
+        '<button class="btn" type="button" data-detail="' + esc(d.id) + '">逐口详情</button></div>';
+      L.marker(gcj2wgs(d.lng, d.lat), { icon: icon, title: d.code })
+        .bindPopup(popup)
+        .addTo(mapState.layer);
+    });
+  }
+}
+function expandArea(key, fit) {
+  var area = state.areas.find(function (a) { return a.key === key; });
+  if (!area) return;
+  state.expandedArea = key;
+  state.mapCampus = area.campus;
+  renderFilterControls();
+  if (mapState.failed || typeof L === "undefined") {
+    /* 地图不可用时降级：跳到列表并按该分区筛选 */
+    state.campus = area.campus; state.area = key;
+    switchView("all");
+    renderAll();
+    toast("已按「" + area.location + "」筛选");
+    return;
+  }
+  initMap();
+  renderMapMarkers();
+  if (fit && mapState.map) {
+    var pts = state.devices.filter(function (d) { return d.area === key && d.lng && d.lat; })
+      .map(function (d) { return gcj2wgs(d.lng, d.lat); });
+    if (pts.length) mapState.map.fitBounds(L.latLngBounds(pts).pad(0.25), { maxZoom: 18 });
+    else if (area.anchor) mapState.map.setView(gcj2wgs(area.anchor[0], area.anchor[1]), 17);
+  }
+}
+function focusDevice(id) {
+  var d = deviceById(id);
+  if (!d) return;
+  closeDetail();
+  switchView("map");
+  state.mapCampus = d.campus;
+  state.expandedArea = d.area;
+  renderFilterControls();
+  if (mapState.failed || typeof L === "undefined") { expandArea(d.area, false); return; }
+  initMap();
+  renderMapMarkers();
+  if (mapState.map && d.lng && d.lat) {
+    mapState.map.setView(gcj2wgs(d.lng, d.lat), 18);
+    toast(d.code + " · " + d.location);
+  }
+}
+function locateMe() {
+  if (!navigator.geolocation) { toast("当前浏览器不支持定位"); return; }
+  var btn = $("#locateBtn");
+  btn.disabled = true;
+  navigator.geolocation.getCurrentPosition(function (pos) {
+    btn.disabled = false;
+    initMap();
+    if (!mapState.map) { toast("地图未加载，无法显示定位"); return; }
+    var latlng = [pos.coords.latitude, pos.coords.longitude];
+    if (mapState.meMarker) mapState.map.removeLayer(mapState.meMarker);
+    mapState.meMarker = L.layerGroup([
+      L.circle(latlng, { radius: pos.coords.accuracy || 50, color: "#1673cf", weight: 1, fillOpacity: 0.12 }),
+      L.circleMarker(latlng, { radius: 8, color: "#fff", weight: 2.5, fillColor: "#1673cf", fillOpacity: 1 })
+    ]).addTo(mapState.map);
+    mapState.map.setView(latlng, Math.max(mapState.map.getZoom(), 16));
+    toast("已定位（仅本次显示，不保存位置）");
+  }, function () {
+    btn.disabled = false;
+    toast("定位失败或未授权，可手动切换校区查看");
+  }, { timeout: 10000, maximumAge: 60000 });
+}
+
+/* ---------------- view switching & events ---------------- */
+function switchView(view) {
+  state.view = view;
+  $$(".tab").forEach(function (t) { t.setAttribute("aria-selected", String(t.dataset.view === view)); });
+  $("#view-all").hidden = view !== "all";
+  $("#view-mine").hidden = view !== "mine";
+  $("#view-map").hidden = view !== "map";
+  $("#view-about").hidden = view !== "about";
+  if (view === "map") initMap();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+document.addEventListener("click", function (e) {
+  var favBtn = e.target.closest("[data-fav]");
+  if (favBtn) { e.stopPropagation(); toggleFav(favBtn.dataset.fav); return; }
+  var detailBtn = e.target.closest("[data-detail]");
+  if (detailBtn) { openDetail(detailBtn.dataset.detail); return; }
+  var mapFocus = e.target.closest("[data-map-focus]");
+  if (mapFocus) { focusDevice(mapFocus.dataset.mapFocus); return; }
+  if (e.target.closest("[data-close]")) { closeDetail(); return; }
+  var gotoBtn = e.target.closest("[data-goto]");
+  if (gotoBtn) { switchView(gotoBtn.dataset.goto); return; }
+  var campusBtn = e.target.closest("[data-campus]");
+  if (campusBtn) {
+    state.campus = campusBtn.dataset.campus;
+    state.area = "all";
+    renderFilterControls(); renderGrids();
+    return;
+  }
+  var mapCampusBtn = e.target.closest("[data-map-campus]");
+  if (mapCampusBtn) {
+    state.mapCampus = mapCampusBtn.dataset.mapCampus;
+    state.expandedArea = null;
+    renderFilterControls();
+    initMap();
+    renderMapMarkers();
+    if (mapState.map) mapState.map.setView(campusCenter(state.mapCampus), state.mapCampus === "渭水" ? 15 : 16);
+    return;
+  }
+  var areaItem = e.target.closest("[data-area-item]");
+  if (areaItem) {
+    var area = state.areas.find(function (a) { return a.key === areaItem.dataset.areaItem; });
+    if (area) {
+      state.mapCampus = area.campus;
+      switchView("map");
+      expandArea(area.key, true);
+      var mapEl = $("#map");
+      if (mapEl && !mapEl.hidden) mapEl.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    return;
+  }
+  var card = e.target.closest("[data-card]");
+  if (card) { openDetail(card.dataset.card); return; }
+  if (e.target === $("#overlay")) closeDetail();
+});
+document.addEventListener("keydown", function (e) {
+  if (e.key === "Escape") closeDetail();
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches("[data-card]")) {
+    e.preventDefault();
+    openDetail(e.target.dataset.card);
+  }
+});
+$$(".tab").forEach(function (t) {
+  t.addEventListener("click", function () { switchView(t.dataset.view); });
+});
+$$(".search-input").forEach(function (input) {
+  input.addEventListener("input", function () {
+    state.query = input.value.trim();
+    $$(".search-input").forEach(function (other) { if (other !== input) other.value = input.value; });
+    renderGrids();
+    if (mapState.map && state.expandedArea) renderMapMarkers();
+    if (state.view === "about" || state.view === "map") switchView("all");
+  });
+});
+$("#areaSelect").addEventListener("change", function (e) { state.area = e.target.value; renderGrids(); });
+$("#sortSelect").addEventListener("change", function (e) { state.sort = e.target.value; renderGrids(); });
+function toggleOnlyFree() {
+  state.onlyFree = !state.onlyFree;
+  renderFilterControls();
+  renderGrids();
+  if (mapState.map) renderMapMarkers();
+}
+$("#onlyFreeBtn").addEventListener("click", toggleOnlyFree);
+$("#mapOnlyFreeBtn").addEventListener("click", toggleOnlyFree);
+$("#refreshBtn").addEventListener("click", function () { loadData(true); });
+$("#locateBtn").addEventListener("click", locateMe);
+$("#mapBackBtn").addEventListener("click", function () {
+  state.expandedArea = null;
+  renderMapMarkers();
+  if (mapState.map) mapState.map.setView(campusCenter(state.mapCampus), state.mapCampus === "渭水" ? 15 : 16);
+});
+
+/* ---------------- init ---------------- */
+applyData(FALLBACK.catalog, FALLBACK.snap);
+lastCatalog = FALLBACK.catalog;
+renderAll();
+loadData(false);
+setInterval(function () { loadData(false); }, 5 * 60 * 1000);
+setInterval(function () {
+  renderStats();
+  $$(".card[data-t]").forEach(function (el) {
+    var t = Number(el.dataset.t);
+    if (t) el.classList.toggle("stale", (nowSec() - t) > (state.tuning.stale_hard_s || 1800));
+  });
+}, 30000);
+document.addEventListener("visibilitychange", function () {
+  if (!document.hidden && Date.now() - state.lastFetchAt > 5 * 60 * 1000) loadData(false);
+});
+</script>
+</body>
+</html>

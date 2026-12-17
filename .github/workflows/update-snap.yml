@@ -1,0 +1,41 @@
+name: update-snap
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-snap
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch public snapshot
+        run: |
+          curl -fsSL --retry 3 --max-time 30 \
+            "https://chd-charge.pages.dev/api/snap?area=all" -o snap.json.tmp
+          python3 - <<'PY'
+          import json
+          with open("snap.json.tmp", encoding="utf-8") as f:
+              data = json.load(f)
+          assert data.get("ok") is True and isinstance(data.get("areas"), list) and data["areas"], "bad snapshot"
+          PY
+          mv snap.json.tmp snap.json
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add snap.json
+          if git diff --cached --quiet; then
+            echo "snapshot unchanged"
+          else
+            git commit -m "update charging snapshot"
+            git push
+          fi

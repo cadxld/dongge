@@ -530,8 +530,13 @@ function normalizeSnap(j) {
   return (j && j.ok && Array.isArray(j.areas)) ? j : null;
 }
 function fetchSnap() {
-  /* 同源 snap.json 优先（由仓库定时任务每 10 分钟从公开快照接口同步，无跨域问题）；
-     其次直连上游；再不行并行经公开只读转发读取同一份数据，任一成功即可 */
+  /* 同源 api/snap 优先（Cloudflare Pages 的 _worker.js 服务端转发公开快照，无跨域、无需定时任务）；
+     其次同源 snap.json（GitHub Pages 兜底）；再不行直连上游 / 公开转发 */
+  return fetchJSON("api/snap?_=" + Date.now(), 9000).then(function (j) {
+    var n = normalizeSnap(j);
+    if (!n) throw new Error("bad snap");
+    return { json: n, viaProxy: false };
+  }).catch(function () {
   return fetchJSON("snap.json?_=" + Date.now(), 9000).then(function (j) {
     var n = normalizeSnap(j);
     if (!n) throw new Error("bad snap");
@@ -561,6 +566,7 @@ function fetchSnap() {
         });
       });
     });
+  });
   });
   });
 }
